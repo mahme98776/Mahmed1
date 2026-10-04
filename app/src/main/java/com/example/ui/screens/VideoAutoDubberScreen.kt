@@ -150,9 +150,9 @@ fun VideoAutoDubberScreen(
     val studioUiState by viewModel.uiState.collectAsState()
     val exportDialogState by viewModel.exportDialogState.collectAsState()
     val videoExportConfig by viewModel.videoExportConfig.collectAsState()
-    var originalDuckLevel by remember { mutableStateOf(0.25f) }
-    var dubVoiceBoost by remember { mutableStateOf(1.20f) }
-    var isOriginalMuted by remember { mutableStateOf(false) }
+    var originalDuckLevel by remember { mutableStateOf(0.0f) }
+    var dubVoiceBoost by remember { mutableStateOf(1.30f) }
+    var isOriginalMuted by remember { mutableStateOf(true) }
     var isDubMuted by remember { mutableStateOf(false) }
     var isSoloOriginal by remember { mutableStateOf(false) }
     var isSoloDub by remember { mutableStateOf(false) }

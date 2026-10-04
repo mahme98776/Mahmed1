@@ -799,6 +799,22 @@ class AutoVideoDubberEngine(
 
         val totalVideoSec = video.durationSeconds
 
+        // التحقق الإلزامي من الاتصال بالإنترنت - سيرفرات الذكاء الاصطناعي السحابية تعمل أونلاين فقط بدقة متناهية
+        val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val isNetworkOnline = connectivityManager?.activeNetwork?.let { net ->
+            connectivityManager.getNetworkCapabilities(net)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } == true
+
+        if (!isNetworkOnline) {
+            _state.value = _state.value.copy(
+                isProcessing = false,
+                currentStep = AutoDubbingStep.ERROR,
+                statusMessage = "❌ محرك الدبلجة عالي الدقة يعمل سحابياً (أونلاين فقط). يرجى الاتصال بالإنترنت والمحاولة مجدداً.",
+                errorMessage = "لا يوجد اتصال بالإنترنت (يتطلب سيرفرات الذكاء الاصطناعي السحابية أونلاين)"
+            )
+            return@withContext null
+        }
+
         try {
             _state.value = _state.value.copy(
                 isProcessing = true,
