@@ -125,8 +125,8 @@
 
 1. **استنساخ المستودع (Clone Repository):**
 ```bash
-git clone https://github.com/mahme98776/VoiceMasterPro.git
-cd VoiceMasterPro
+git clone https://github.com/mahme98776/Mahmed1.git
+cd Mahmed1
 ```
 
 2. **بناء وتوليد تطبيق APK التجريبي (Build Debug APK):**
