@@ -1488,48 +1488,7 @@ fun GoogleSignInGateScreen(
                                 shape = RoundedCornerShape(12.dp)
                             )
 
-                            // Developer Voice Authentication Card (when email is developer email and password is empty)
-                            if (selectedAuthMode == 0 && customEmail.trim().lowercase() == "mahme98776@gmail.com" && customPassword.isEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color(0xFFFCE4EC),
-                                    border = BorderStroke(1.dp, Color(0xFFE91E63).copy(alpha = 0.5f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Filled.Mic, contentDescription = null, tint = Color(0xFFE91E63), modifier = Modifier.size(22.dp))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                text = "بوابة تسجيل الدخول الصوتي للمطور 👑🎙️",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFC2185B)
-                                            )
-                                        }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = "تم رصد بريد المطور المعتمد وترك كلمة المرور فارغة! يمكنك تسجيل الدخول فوراً عبر نطق العبارة الصوتية السرية.",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFF880E4F)
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Button(
-                                            onClick = {
-                                                showDeveloperVoiceDialog = true
-                                                startListeningForVoicePassphrase()
-                                            },
-                                            modifier = Modifier.fillMaxWidth().testTag("btn_trigger_dev_voice"),
-                                            shape = RoundedCornerShape(8.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE91E63), contentColor = Color.White)
-                                        ) {
-                                            Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("تسجيل صوتي للمطور (نطق العبارة السرية) 🎙️", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                        }
-                                    }
-                                }
-                            }
+
 
                             // "Forgot Password?" Button and Biometric Check in Login Mode
                             if (selectedAuthMode == 0) {

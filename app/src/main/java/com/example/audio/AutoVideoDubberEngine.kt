@@ -498,9 +498,9 @@ data class AutoDubbingState(
     val showLanguageSuggestionBanner: Boolean = false,
     val selectedLanguage: DubbingTargetLanguage = DubbingTargetLanguage.ARABIC,
     val selectedDialect: DubbingDialect = DubbingDialect.MODERN_STANDARD_CLASSIC,
-    val selectedStyle: AutoDubbingStyle = AutoDubbingStyle.DOCUMENTARY,
+    val selectedStyle: AutoDubbingStyle = AutoDubbingStyle.AUTO_GENDER_DUB,
     val selectedPacing: DubbingPacing = DubbingPacing.BALANCED,
-    val selectedVoiceProfileId: String = "natural_arabic_male",
+    val selectedVoiceProfileId: String = "AUTO_GENDER",
     val generatedLines: List<ScriptLine> = emptyList(),
     val resultClip: DubbingClip? = null,
     val mergedVideoPath: String? = null,
@@ -899,27 +899,37 @@ class AutoVideoDubberEngine(
             val primaryVoiceId = _state.value.selectedVoiceProfileId
 
             scriptLines.forEachIndexed { index, line ->
-                // Voice selection prioritized by user-selected profile or speakerGender then voiceType
-                val chosenVoiceProfile = if (primaryVoiceId.isNotBlank() && 
-                    _state.value.selectedStyle != AutoDubbingStyle.MULTI_CHARACTER && 
-                    _state.value.selectedStyle != AutoDubbingStyle.AUTO_GENDER_DUB) {
-                    profiles.find { it.id == primaryVoiceId } ?: profiles.first()
-                } else {
-                    when (line.speakerGender) {
-                        "FEMALE" -> profiles.find { it.id == "heroine_female" } 
-                            ?: profiles.find { it.id == "natural_arabic_female" } 
-                            ?: profiles.first()
-                        "CHILD" -> profiles.find { it.id == "cartoon_hero" } 
-                            ?: profiles.first()
-                        else -> when (line.voiceType) {
-                            "HERO_MALE" -> profiles.find { it.id == "hero_male" } ?: profiles.find { it.id == "natural_arabic_male" } ?: profiles.first()
-                            "HEROINE_FEMALE" -> profiles.find { it.id == "heroine_female" } ?: profiles.find { it.id == "natural_arabic_female" } ?: profiles.first()
-                            "EPIC_NARRATOR" -> profiles.find { it.id == "epic_narrator" } ?: profiles.find { it.id == "natural_arabic_male" } ?: profiles.first()
-                            "FEMALE" -> profiles.find { it.id == "natural_arabic_female" } ?: profiles.first()
-                            "CARTOON" -> profiles.find { it.id == "cartoon_hero" } ?: profiles.first()
-                            "DRAMATIC" -> profiles.find { it.id == "male_narrator" } ?: profiles.first()
-                            "TECH" -> profiles.find { it.id == "cyber_bot" } ?: profiles.first()
-                            else -> if (primaryVoiceId.isNotBlank()) profiles.find { it.id == primaryVoiceId } ?: profiles.first() else profiles.first()
+                // مطابقة واستنساخ نبرة صوت المتحدث تلقائياً: تحويل صوت الرجل لرجل وصوت الأنثى لأنثى
+                val isFemale = line.speakerGender.uppercase() == "FEMALE" || 
+                        line.voiceType in listOf("HEROINE_FEMALE", "FEMALE", "ARABIC_FEMALE") || 
+                        line.characterAvatar in listOf("👩", "👩‍💼", "🌸", "✨")
+
+                val isChild = line.speakerGender.uppercase() == "CHILD" || 
+                        line.voiceType == "CARTOON" || 
+                        line.characterAvatar in listOf("🧒", "🐰", "🐱")
+
+                val chosenVoiceProfile = when {
+                    isFemale -> {
+                        if (language == DubbingTargetLanguage.ENGLISH) {
+                            profiles.find { it.id == "en_natural_female" } ?: profiles.first()
+                        } else {
+                            profiles.find { it.id == "natural_arabic_female" } 
+                                ?: profiles.find { it.id == "heroine_female" } 
+                                ?: profiles.find { it.id == "female_soft" } 
+                                ?: profiles.first()
+                        }
+                    }
+                    isChild -> {
+                        profiles.find { it.id == "cartoon_hero" } ?: profiles.first()
+                    }
+                    else -> {
+                        if (language == DubbingTargetLanguage.ENGLISH) {
+                            profiles.find { it.id == "en_natural_male" } ?: profiles.first()
+                        } else {
+                            profiles.find { it.id == "natural_arabic_male" } 
+                                ?: profiles.find { it.id == "hero_male" } 
+                                ?: profiles.find { it.id == "male_narrator" } 
+                                ?: profiles.first()
                         }
                     }
                 }
