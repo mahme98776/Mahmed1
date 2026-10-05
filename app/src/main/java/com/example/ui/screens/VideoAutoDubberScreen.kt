@@ -351,6 +351,49 @@ fun VideoAutoDubberScreen(
                             )
                         }
                     }
+
+                    Spacer(Modifier.height(10.dp))
+                    val isKeyConnected = savedGeminiKey.isNotBlank()
+                    Surface(
+                        onClick = { showExtractKeyDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isKeyConnected) Color(0xFFE8F5E9) else Color(0xFFFFF3E0),
+                        border = BorderStroke(1.dp, if (isKeyConnected) Color(0xFF2E7D32) else Color(0xFFFF9800)),
+                        modifier = Modifier.fillMaxWidth().testTag("btn_connect_gemini_api_key")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(if (isKeyConnected) "🟢" else "🔑", fontSize = 16.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = if (isKeyConnected) "سيرفر Gemini السحابي متصل (دبلجة حقيقية) ✓" else "مفتاح Gemini API (مطلوب للدبلجة الحقيقية) 🔑",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = if (isKeyConnected) Color(0xFF1B5E20) else Color(0xFFE65100)
+                                    )
+                                    Text(
+                                        text = if (isKeyConnected) "يتم الاستماع لكلام الفيديو وتفريغه وترجمته من الصوت الفعلي." else "اضغط لإدخال مفتاح Gemini المجاني لسماع وترجمة كلام الفيديو الفعلي.",
+                                        fontSize = 10.sp,
+                                        color = if (isKeyConnected) Color(0xFF2E7D32) else Color(0xFFEF6C00)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (isKeyConnected) "تعديل ⚙️" else "إدخال المفتاح ⚡",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.5.sp,
+                                color = if (isKeyConnected) Color(0xFF2E7D32) else Color(0xFFE65100)
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -345,15 +345,16 @@ class GeminiVideoAudioTranscriptionService(private val context: Context) {
 
         val apiKey = resolveApiKey(customApiKey)
         if (apiKey.isBlank()) {
-            addLog(logs, "WARN", "مفتاح Gemini API غير متوفر", "لم يتم العثور على مفتاح API في الإعدادات. جاري تفعيل المحرك الاحتياطي المحلي...")
-            return@withContext executeOnDeviceFallback(
-                videoFile = videoFile,
-                audioFile = audioFile,
-                durationSeconds = durationSeconds,
-                targetDialect = targetDialect,
-                targetLanguage = targetLanguage,
-                logs = logs,
-                reason = "مفتاح Gemini API غير مضاف في الإعدادات (وضع دون اتصال)"
+            addLog(logs, "ERROR", "مفتاح Gemini API غير متوفر", "يلزم إدخال مفتاح Gemini API السحابي للاتصال بالذكاء الاصطناعي واستخراج صوت الفيديو الفعلي.")
+            return@withContext VideoAudioTranscriptionResult(
+                detectedLanguage = "غير محدد",
+                totalSpokenSegments = 0,
+                segments = emptyList(),
+                videoAudioDurationSeconds = durationSeconds,
+                isFromLiveGeminiApi = false,
+                errorMessage = "يرجى إدخال مفتاح Gemini API المجاني للاتصال بسيرفر الذكاء الاصطناعي واستخراج الحوار الحقيقي من الفيديو",
+                failureReason = "مفتاح Gemini API غير مضاف في الإعدادات",
+                diagnosticLogs = logs
             )
         }
 

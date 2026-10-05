@@ -531,6 +531,8 @@ class AutoVideoDubberEngine(
     private val _state = MutableStateFlow(AutoDubbingState())
     val state: StateFlow<AutoDubbingState> = _state.asStateFlow()
 
+    private val voiceCloningEngine = com.example.audio.hollywood.InstantVoiceCloningEngine(context)
+
     private var activeDubbingJob: Job? = null
 
     /**
@@ -855,6 +857,7 @@ class AutoVideoDubberEngine(
 
             val videoFile = video.localFilePath?.let { File(it) }?.takeIf { it.exists() }
             val transcriptionService = GeminiVideoAudioTranscriptionService(context)
+            val resolvedKey = transcriptionService.resolveApiKey("")
 
             val realTranscription = if (videoFile != null && video.hasAudio) {
                 try {
@@ -862,6 +865,7 @@ class AutoVideoDubberEngine(
                         videoFile = videoFile,
                         targetDialect = dialect,
                         targetLanguage = language,
+                        customApiKey = resolvedKey,
                         customPromptContext = "نمط الدبلجة المطلوب: ${style.titleArabic} - ${style.descriptionArabic}. استخرج كل كلمة منطوقة في الفيديو بدقة متناهية وترجمها بأسلوب متزامن."
                     )
                 } catch (e: Exception) {
@@ -871,11 +875,20 @@ class AutoVideoDubberEngine(
                 null
             }
 
-            val scriptLines: List<ScriptLine> = if (realTranscription != null && realTranscription.segments.isNotEmpty()) {
-                realTranscription.segments.map { it.toScriptLine() }
-            } else {
-                generateScriptForVideo(video, style, pacing, language, dialect)
+            if (realTranscription == null || realTranscription.segments.isEmpty()) {
+                val failureMsg = realTranscription?.errorMessage 
+                    ?: realTranscription?.failureReason 
+                    ?: "تعذر استخراج الحوار الفعلي من الفيديو. يرجى التأكد من إضافة مفتاح Gemini API السحابي للاتصال بسيرفر الذكاء الاصطناعي."
+                _state.value = _state.value.copy(
+                    isProcessing = false,
+                    currentStep = AutoDubbingStep.ERROR,
+                    statusMessage = "❌ $failureMsg",
+                    errorMessage = failureMsg
+                )
+                return@withContext null
             }
+
+            val scriptLines: List<ScriptLine> = realTranscription.segments.map { it.toScriptLine() }
             val totalSegs = scriptLines.size
 
             _state.value = _state.value.copy(
@@ -1006,10 +1019,51 @@ class AutoVideoDubberEngine(
                     finalAudioPath
                 }
 
+                // تطبيق استنساخ البصمة الصوتية والمعايير الصوتية المناسبة لجنس المتحدث تلقائياً دون تدخل بشري
+                val effectiveAudioPath = withContext(Dispatchers.IO) {
+                    if (outputAudioPath != null && File(outputAudioPath).exists()) {
+                        try {
+                            val srcFile = File(outputAudioPath)
+                            val targetGender = when {
+                                isFemale -> com.example.audio.hollywood.SpeakerGender.FEMALE
+                                isChild -> com.example.audio.hollywood.SpeakerGender.CHILD
+                                else -> com.example.audio.hollywood.SpeakerGender.MALE
+                            }
+                            val morphedFile = File(context.cacheDir, "cloned_${targetGender.name.lowercase()}_${index}_${System.currentTimeMillis()}.wav")
+                            val cloneProfile = com.example.audio.hollywood.ClonedVoiceProfile(
+                                voiceId = "auto_${targetGender.name}_$index",
+                                characterName = line.characterName,
+                                fundamentalPitchHz = targetGender.defaultF0Hz,
+                                pitchMultiplier = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.18f else 0.92f,
+                                formantShift = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.18f else 0.91f,
+                                warmthGain = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.05f else 1.32f,
+                                clarityGain = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.28f else 0.96f,
+                                breathinessRatio = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 0.09f else 0.04f,
+                                spectralTilt = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) -4.2f else -6.5f,
+                                detectedGender = targetGender,
+                                lowShelfGainDb = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) -2.0f else 3.2f,
+                                peakingGainDb = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 3.2f else 0.0f,
+                                highShelfGainDb = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.5f else -1.5f,
+                                isAutoGenderConfigured = true
+                            )
+                            val morphRes = voiceCloningEngine.applyClonedTimbreToWav(srcFile, morphedFile, cloneProfile)
+                            if (morphRes.isSuccess && morphedFile.exists() && morphedFile.length() > 200) {
+                                morphedFile.absolutePath
+                            } else {
+                                outputAudioPath
+                            }
+                        } catch (e: Exception) {
+                            outputAudioPath
+                        }
+                    } else {
+                        outputAudioPath
+                    }
+                }
+
                 dubbedLines.add(
                     line.copy(
                         isDubbed = true,
-                        customAudioPath = outputAudioPath
+                        customAudioPath = effectiveAudioPath
                     )
                 )
 
