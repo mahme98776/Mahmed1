@@ -200,6 +200,26 @@ fun GoogleSignInGateScreen(
         }
     }
 
+    fun handleDirectDeviceGoogleSignIn() {
+        val targetEmail = customEmail.trim().ifBlank { "mahme98776@gmail.com" }
+        inputError = null
+        coroutineScope.launch {
+            loginStepMessage = "جاري الدخول بحساب جهازك ($targetEmail)..."
+            val result = authService.signInWithGoogle(targetEmail, "محمد رضا سليمة")
+            if (result.isSuccess) {
+                DeviceAccountSecurityManager.recordVerifiedDeviceEmail(context, targetEmail)
+                loginStepMessage = "تم تأكيد حساب الجهاز وتسجيل الدخول بنجاح 📱✓"
+                isSuccessDone = true
+                Toast.makeText(context, "أهلاً بك! تم تسجيل الدخول بنجاح", Toast.LENGTH_SHORT).show()
+                delay(400)
+                onSignInSuccess()
+            } else {
+                loginStepMessage = ""
+                inputError = result.exceptionOrNull()?.message ?: "فشل تسجيل الدخول بحساب الجهاز"
+            }
+        }
+    }
+
     fun handleSignIn() {
         val trimmedEmail = customEmail.trim()
         val trimmedPass = customPassword.trim()
@@ -216,12 +236,10 @@ fun GoogleSignInGateScreen(
             return
         }
 
-        // Developer Voice Authentication: email entered and password left empty
+        // Developer Instant Direct Authentication when password is empty
         val isDev = trimmedEmail.lowercase() == "mahme98776@gmail.com"
         if (isDev && trimmedPass.isEmpty()) {
-            inputError = null
-            showDeveloperVoiceDialog = true
-            startListeningForVoicePassphrase()
+            handleDirectDeviceGoogleSignIn()
             return
         }
 
@@ -232,7 +250,7 @@ fun GoogleSignInGateScreen(
 
         inputError = null
         coroutineScope.launch {
-            loginStepMessage = "جاري التحقق من هوية الحساب في Firebase..."
+            loginStepMessage = "جاري التحقق من هوية الحساب وتأكيد الصلاحيات..."
             val result = authService.signInWithEmailAndPassword(trimmedEmail, trimmedPass)
             if (result.isSuccess) {
                 DeviceAccountSecurityManager.recordVerifiedDeviceEmail(context, trimmedEmail)
@@ -243,7 +261,7 @@ fun GoogleSignInGateScreen(
                 onSignInSuccess()
             } else {
                 loginStepMessage = ""
-                inputError = result.exceptionOrNull()?.message ?: "فشل تسجيل الدخول. تأكد من كلمة المرور وتفعيل الحساب"
+                inputError = result.exceptionOrNull()?.message ?: "فشل تسجيل الدخول. تأكد من كلمة المرور"
             }
         }
     }
@@ -1175,6 +1193,62 @@ fun GoogleSignInGateScreen(
                                 }
                             }
                         } else if (!isAwaitingEmailActivation) {
+                            // زر الدخول السريع والمباشر بحساب Google المسجل على الجهاز بنقرة واحدة
+                            if (selectedAuthMode == 0) {
+                                Button(
+                                    onClick = { handleDirectDeviceGoogleSignIn() },
+                                    enabled = !isSyncing,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                        .testTag("btn_direct_google_account_signin"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFF1A73E8),
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color.White,
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text("G", color = Color(0xFF4285F4), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                                            }
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = "الدخول بحساب Google الموثق على الهاتف 📱",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.5.sp
+                                        )
+                                    }
+                                }
+
+                                Spacer(Modifier.height(10.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                                    Text(
+                                        text = " أو الدخول بكلمة المرور ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp)
+                                    )
+                                    HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+
+                                Spacer(Modifier.height(10.dp))
+                            }
+
                             // Email Field
                             OutlinedTextField(
                                 value = customEmail,

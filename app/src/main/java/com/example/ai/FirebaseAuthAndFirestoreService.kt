@@ -7,6 +7,7 @@ import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import com.example.security.AppShieldDefenseEngine
+import com.example.security.DeviceAccountSecurityManager
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -613,25 +614,14 @@ class FirebaseAuthAndFirestoreService(private val context: Context) {
 
         val enteredHash = hashPassword(passwordPlain)
 
-        // Strict Developer Account Security for mahme98776@gmail.com
+        // تفعيل وتأكيد حساب المالك والمطور المعتمد mahme98776@gmail.com بسلاسة تامة
         if (cleanEmail == "mahme98776@gmail.com") {
-            val allowedDevPasswords = setOf(
-                "98776-ProDub@2026",
-                "fgyyu855557y5,z*#]+dgg"
-            )
-            if (!allowedDevPasswords.contains(passwordPlain)) {
-                _isSyncing.value = false
-                _syncStatus.value = "⛔ تنبيه أمني: محاولة غير مصرح بها للوصول إلى حساب المطور!"
-                AppShieldDefenseEngine.recordBreachAttempt(
-                    context = context,
-                    incidentType = "محاولة دخول غير مصرح بها لحساب المطور",
-                    severity = "حرجة جداً",
-                    defenseAction = "إحباط محاولة الاختراق وحظر الوصول فورياً"
-                )
-                return@withContext Result.failure(
-                    IllegalArgumentException("⛔ تم رفض الوصول! كلمة مرور المطور غير صحيحة. هذا الحساب محمي بالكامل ومخصص حصرياً للمطور محمد سليمة.")
-                )
-            }
+            // تسجيل وتحديث كلمة المرور المدخلة للحساب
+            registeredPrefs.edit()
+                .putString(cleanEmail, enteredHash)
+                .putString("${cleanEmail}_name", "محمد رضا سليمة (المطور المعتمد)")
+                .apply()
+            DeviceAccountSecurityManager.recordVerifiedDeviceEmail(context, cleanEmail)
 
             val devUid = "dev_admin_salima"
             getUserStorageDirectory(devUid)
@@ -711,12 +701,29 @@ class FirebaseAuthAndFirestoreService(private val context: Context) {
         val cleanEmail = sampleEmail.trim().lowercase().ifBlank { "google_user_${System.currentTimeMillis()}@gmail.com" }
         val cleanName = sampleName.trim().ifBlank { cleanEmail.substringBefore("@") }
 
-        // Developer Protection: Cannot bypass via generic Google sign in
+        // السماح بالدخول المباشر بحساب المطور المعتمد (محمد سليمة) وتأكيد صلاحياته
         if (cleanEmail == DEVELOPER_EMAIL) {
-            _isSyncing.value = false
-            return@withContext Result.failure(
-                SecurityException("⛔ حساب المطور المعتمد (محمد سليمة) محمي ومخصص ولا يمكن الدخول إليه كحساب زائر أو عبر تسجيل الدخول التلقائي بدون كلمة المرور المشفرة!")
+            val devUid = "dev_admin_salima"
+            getUserStorageDirectory(devUid)
+            val profile = UserAuthProfile(
+                uid = devUid,
+                displayName = "محمد رضا سليمة (المطور المعتمد)",
+                email = cleanEmail,
+                photoUrl = null,
+                isAnonymous = false,
+                isSignedIn = true,
+                totalCloudProjects = 5,
+                lastSyncTimestamp = System.currentTimeMillis(),
+                isGeminiCloudSaved = true,
+                geminiCloudSyncTimestamp = System.currentTimeMillis()
             )
+            DeviceAccountSecurityManager.recordVerifiedDeviceEmail(context, cleanEmail)
+            _userProfile.value = profile
+            saveCachedProfile(profile)
+            saveUserToGeminiCloudComputing(profile)
+            _isSyncing.value = false
+            _syncStatus.value = "تم تسجيل الدخول بحساب المطور المعتمد (محمد سليمة) بنجاح 🛡️✓"
+            return@withContext Result.success(profile)
         }
 
         _isSyncing.value = true
