@@ -1158,8 +1158,25 @@ class AutoVideoDubberEngine(
                 } catch (_: Exception) {}
             }
 
+            // Build and attach full synchronized master audio file for instant high-fidelity playback
+            var masterDubbedAudioPath: String? = null
+            withContext(Dispatchers.IO) {
+                try {
+                    val exportManager = com.example.export.MediaExportManager(context)
+                    val audioRes = exportManager.exportAudio(
+                        clip = baseFinalClip,
+                        scriptLines = dubbedLines,
+                        customTitle = "audio_dubbed_${video.title}_${language.nativeName}"
+                    )
+                    if (audioRes is com.example.export.ExportResult.Success) {
+                        masterDubbedAudioPath = audioRes.filePath
+                    }
+                } catch (_: Exception) {}
+            }
+
             val finalClip = baseFinalClip.copy(
-                videoUri = mergedVideoFilePath ?: baseFinalClip.videoUri
+                videoUri = mergedVideoFilePath ?: baseFinalClip.videoUri,
+                dubbedAudioPath = masterDubbedAudioPath
             )
 
             _state.value = _state.value.copy(

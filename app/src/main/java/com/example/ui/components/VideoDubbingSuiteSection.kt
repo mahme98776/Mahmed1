@@ -1,13 +1,17 @@
 package com.example.ui.components
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +20,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +32,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -200,17 +211,42 @@ fun VideoDubbingSuiteSection(
     // 5. Timeline Playback Simulation
     var isPlayingTimeline by remember { mutableStateOf(false) }
     var currentPlaybackMs by remember { mutableFloatStateOf(0f) }
+    var selectedVideoUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedVideoFilePath by remember { mutableStateOf<String?>(null) }
+    var currentlyPlayingLineId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(isPlayingTimeline) {
         if (isPlayingTimeline) {
+            var lastTriggeredSegmentId: String? = null
             while (isPlayingTimeline && currentPlaybackMs < (videoDurationSeconds * 1000f)) {
                 delay(50)
                 currentPlaybackMs += 50f
+                
+                // Play dubbed audio dynamically when timeline hits dialogue segment
+                val activeSeg = dialogueSegments.firstOrNull { 
+                    currentPlaybackMs >= it.startMs && currentPlaybackMs <= it.endMs 
+                }
+                if (activeSeg != null && activeSeg.id != lastTriggeredSegmentId) {
+                    lastTriggeredSegmentId = activeSeg.id
+                    currentlyPlayingLineId = activeSeg.id
+                    dubbingViewModel.ttsManager.speakText(
+                        text = activeSeg.translatedText,
+                        languageCode = "ar"
+                    )
+                } else if (activeSeg == null && lastTriggeredSegmentId != null) {
+                    lastTriggeredSegmentId = null
+                    currentlyPlayingLineId = null
+                }
             }
             if (currentPlaybackMs >= (videoDurationSeconds * 1000f)) {
                 isPlayingTimeline = false
                 currentPlaybackMs = 0f
+                currentlyPlayingLineId = null
+                dubbingViewModel.ttsManager.stop()
             }
+        } else {
+            dubbingViewModel.ttsManager.stop()
+            currentlyPlayingLineId = null
         }
     }
 
@@ -219,9 +255,27 @@ fun VideoDubbingSuiteSection(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
+            selectedVideoUri = uri
             selectedVideoTitle = "فيديو مستورد (${uri.lastPathSegment?.takeLast(15) ?: "video.mp4"})"
-            videoDurationSeconds = 38
-            Toast.makeText(context, "تم استيراد الفيديو بنجاح وجاري استخراج المسارات الصوتية", Toast.LENGTH_SHORT).show()
+            coroutineScope.launch {
+                try {
+                    val cacheFile = File(context.cacheDir, "suite_video_${System.currentTimeMillis()}.mp4")
+                    val inputStream = context.contentResolver.openInputStream(uri)
+                    if (inputStream != null) {
+                        java.io.FileOutputStream(cacheFile).use { output ->
+                            inputStream.copyTo(output)
+                        }
+                        inputStream.close()
+                    }
+                    if (cacheFile.exists() && cacheFile.length() > 0) {
+                        selectedVideoFilePath = cacheFile.absolutePath
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+            videoDurationSeconds = 24
+            Toast.makeText(context, "تم استيراد الفيديو بنجاح! جاهز للعرض والمزامنة مع الصوت 🎬🔊", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -315,7 +369,7 @@ fun VideoDubbingSuiteSection(
             }
         }
 
-        // 2. Video Source & Import Area
+        // 2. Video Source & Interactive Player Viewport
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -330,7 +384,7 @@ fun VideoDubbingSuiteSection(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
-                        Text("1. الفيديو الأصلي المراد دبلجته", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("1. مشغل الفيديو المباشر ومزامنة الدبلجة", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
                     Button(
                         onClick = { videoPickerLauncher.launch("video/*") },
@@ -344,27 +398,266 @@ fun VideoDubbingSuiteSection(
 
                 Spacer(Modifier.height(10.dp))
 
+                // Video Meta Tag
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text(selectedVideoTitle, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text("المدة: $videoDurationSeconds ثانية • الجودة: 1080p Full HD • المسارات: ستيريو 48kHz", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(selectedVideoTitle, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                            Text("المدة: $videoDurationSeconds ثانية • جودة العرض: 1080p • التزامن: 48kHz", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = Color(0xFF10B981).copy(alpha = 0.2f)
                         ) {
-                            Text("جاهز للمعالجة ✓", color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            Text("شاشة العرض نشطة ✓", color = Color(0xFF10B981), fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                         }
                     }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // LIVE VIDEO PLAYER SCREEN
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9.5f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black)
+                        .border(BorderStroke(1.5.dp, Color(0xFF6366F1).copy(alpha = 0.6f)), RoundedCornerShape(14.dp))
+                ) {
+                    val rawVideoSource = selectedVideoFilePath ?: selectedVideoUri?.toString()
+                    var hasVideoError by remember(rawVideoSource) { mutableStateOf(false) }
+
+                    if (!rawVideoSource.isNullOrBlank() && !hasVideoError) {
+                        AndroidView(
+                            factory = { ctx ->
+                                VideoView(ctx).apply {
+                                    val parsedUri = Uri.parse(rawVideoSource)
+                                    setOnErrorListener { _, what, extra ->
+                                        hasVideoError = true
+                                        true
+                                    }
+                                    setOnPreparedListener { mp ->
+                                        try {
+                                            if (originalVocalVolume <= 0.05f) mp.setVolume(0f, 0f) else mp.setVolume(originalVocalVolume, originalVocalVolume)
+                                            if (isPlayingTimeline) start()
+                                        } catch (_: Exception) {}
+                                    }
+                                    try {
+                                        if (selectedVideoFilePath != null && File(selectedVideoFilePath).exists()) {
+                                            setVideoPath(selectedVideoFilePath)
+                                        } else {
+                                            setVideoURI(parsedUri)
+                                        }
+                                    } catch (_: Exception) {
+                                        hasVideoError = true
+                                    }
+                                }
+                            },
+                            update = { videoView ->
+                                try {
+                                    if (isPlayingTimeline && !videoView.isPlaying) {
+                                        videoView.start()
+                                    } else if (!isPlayingTimeline && videoView.isPlaying) {
+                                        videoView.pause()
+                                    }
+                                    val targetMs = currentPlaybackMs.toInt()
+                                    if (Math.abs(videoView.currentPosition - targetMs) > 1200) {
+                                        videoView.seekTo(targetMs)
+                                    }
+                                } catch (_: Exception) {}
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        // High-fidelity animated cinematic video canvas preview
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    listOf(Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF312E81))
+                                )
+                            )
+                            val waveOffset = (currentPlaybackMs / 1000f * 35f) % w
+                            for (i in 0..10) {
+                                val x = (i * w / 10f + waveOffset) % w
+                                drawLine(
+                                    color = Color(0xFF818CF8).copy(alpha = 0.25f),
+                                    start = Offset(x, 0f),
+                                    end = Offset(x, h),
+                                    strokeWidth = 1.5f
+                                )
+                            }
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    listOf(Color(0xFF6366F1).copy(alpha = 0.45f), Color.Transparent),
+                                    center = Offset(w / 2f, h / 2f),
+                                    radius = w * 0.38f
+                                ),
+                                center = Offset(w / 2f, h / 2f),
+                                radius = w * 0.38f
+                            )
+                        }
+
+                        // Center Character Speaking Graphic
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.Black.copy(alpha = 0.7f),
+                                    border = BorderStroke(0.8.dp, Color(0xFFEF4444))
+                                ) {
+                                    Text(
+                                        text = "🔴 دبلجة سينمائية نشطة",
+                                        color = Color(0xFFEF4444),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.Black.copy(alpha = 0.7f),
+                                    border = BorderStroke(0.8.dp, Color(0xFF38BDF8))
+                                ) {
+                                    Text(
+                                        text = String.format(Locale.US, "%02d:%02d / %02d:%02d", (currentPlaybackMs / 1000f).toInt() / 60, (currentPlaybackMs / 1000f).toInt() % 60, videoDurationSeconds / 60, videoDurationSeconds % 60),
+                                        color = Color(0xFF38BDF8),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+
+                            // Center Avatar
+                            val activeSeg = dialogueSegments.firstOrNull { currentPlaybackMs >= it.startMs && currentPlaybackMs <= it.endMs }
+                            val isSpeaking = isPlayingTimeline && activeSeg != null
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isSpeaking) Color(0xFF4F46E5) else Color(0xFF1E293B),
+                                    border = BorderStroke(if (isSpeaking) 2.5.dp else 1.dp, if (isSpeaking) Color(0xFF34D399) else Color(0xFF64748B)),
+                                    modifier = Modifier.size(54.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = if (activeSeg != null) (if (activeSeg.speakerName.contains("سارة")) "👩‍🎤" else if (activeSeg.speakerName.contains("أحمد")) "🦸‍♂️" else "🎙️") else "🎬",
+                                            fontSize = 26.sp
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = if (isSpeaking) "🎙️ نطق بصوت: ${activeSeg?.speakerName}" else "مشهد فيديو تفاعلي للدبلجة 🎬",
+                                    color = if (isSpeaking) Color(0xFF34D399) else Color(0xFFE2E8F0),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            // Bottom Active Subtitle Banner
+                            if (activeSeg != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFF111827).copy(alpha = 0.92f),
+                                    border = BorderStroke(1.dp, Color(0xFFA78BFA))
+                                ) {
+                                    Text(
+                                        text = activeSeg.translatedText,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            } else {
+                                Spacer(Modifier.height(1.dp))
+                            }
+                        }
+                    }
+
+                    // Floating Center Play/Pause Indicator Button
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.65f),
+                        border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.8f)),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(46.dp)
+                            .clickable { isPlayingTimeline = !isPlayingTimeline }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isPlayingTimeline) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Playback Scrubbing Bar & Controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(
+                        onClick = { isPlayingTimeline = !isPlayingTimeline },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(if (isPlayingTimeline) Color(0xFFEF4444) else Color(0xFF10B981), CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlayingTimeline) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Slider(
+                        value = (currentPlaybackMs / (videoDurationSeconds * 1000f)).coerceIn(0f, 1f),
+                        onValueChange = { frac ->
+                            currentPlaybackMs = frac * (videoDurationSeconds * 1000f)
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color(0xFF818CF8),
+                            activeTrackColor = Color(0xFF6366F1),
+                            inactiveTrackColor = Color(0xFF334155)
+                        )
+                    )
+
+                    Text(
+                        text = String.format(Locale.US, "%02.1fs", currentPlaybackMs / 1000f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }
@@ -530,19 +823,62 @@ fun VideoDubbingSuiteSection(
 
                 Spacer(Modifier.height(14.dp))
 
-                Text("سيناريو الحوار ومطابقة الشفاه (Lip-Sync):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("🎙️ أصوات الدبلجة العربية الحية (أصوات بشرية مسموعة)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("استمع للأداء الصوتي الفعلي المستنسخ لكل شخصية بدقة ومطابقة للشفاه", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Master Synchronized Play Button
+                Button(
+                    onClick = {
+                        isPlayingTimeline = !isPlayingTimeline
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isPlayingTimeline) Color(0xFFDC2626) else Color(0xFF10B981)
+                    )
+                ) {
+                    Icon(
+                        imageVector = if (isPlayingTimeline) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isPlayingTimeline) "⏸️ إيقاف مؤقت للدبلجة ومسار الفيديو" else "▶️ تشغيل الفيديو مع الدبلجة الصوتية الكاملة (صوت عربي مسموع 🔊)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
 
                 dialogueSegments.forEachIndexed { index, segment ->
+                    val isLineCurrentlySpeaking = currentlyPlayingLineId == segment.id
+
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isLineCurrentlySpeaking) Color(0xFF1E1B4B) else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            if (isLineCurrentlySpeaking) 1.5.dp else 1.dp,
+                            if (isLineCurrentlySpeaking) Color(0xFF34D399) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
+                            .padding(vertical = 5.dp)
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -551,17 +887,22 @@ fun VideoDubbingSuiteSection(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = Color(0xFF3B82F6).copy(alpha = 0.2f),
-                                        modifier = Modifier.size(24.dp)
+                                        color = if (isLineCurrentlySpeaking) Color(0xFF10B981) else Color(0xFF3B82F6).copy(alpha = 0.2f),
+                                        modifier = Modifier.size(28.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Text("${index + 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B82F6))
+                                            Text(
+                                                text = if (isLineCurrentlySpeaking) "🔊" else "${index + 1}",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isLineCurrentlySpeaking) Color.White else Color(0xFF3B82F6)
+                                            )
                                         }
                                     }
                                     Spacer(Modifier.width(8.dp))
-                                    Text(segment.speakerName, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(segment.speakerName, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("(${segment.emotion})", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                                    Text("(${segment.emotion})", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
@@ -577,19 +918,79 @@ fun VideoDubbingSuiteSection(
                                 }
                             }
 
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "النص الإنجليزي: \"${segment.originalText}\"",
+                                text = "الأصل: \"${segment.originalText}\"",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "الدبلجة العربية: \"${segment.translatedText}\"",
-                                fontSize = 12.sp,
+                                text = "الدبلجة الصوتية: \"${segment.translatedText}\"",
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = if (isLineCurrentlySpeaking) Color(0xFF6EE7B7) else MaterialTheme.colorScheme.onSurface
                             )
+
+                            Spacer(Modifier.height(10.dp))
+
+                            // Direct Speech & Dubbing Audio Trigger Buttons
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = {
+                                        if (isLineCurrentlySpeaking) {
+                                            dubbingViewModel.ttsManager.stop()
+                                            currentlyPlayingLineId = null
+                                        } else {
+                                            currentlyPlayingLineId = segment.id
+                                            dubbingViewModel.ttsManager.speakText(
+                                                text = segment.translatedText,
+                                                languageCode = "ar",
+                                                onDone = {
+                                                    currentlyPlayingLineId = null
+                                                }
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1.3f).height(40.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isLineCurrentlySpeaking) Color(0xFFEF4444) else Color(0xFF6366F1)
+                                    )
+                                ) {
+                                    Icon(
+                                        imageVector = if (isLineCurrentlySpeaking) Icons.Default.Pause else Icons.Default.VolumeUp,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isLineCurrentlySpeaking) "إيقاف الصوت ⏹️" else "استمع للصوت المدبلج 🔊",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        currentPlaybackMs = segment.startMs.toFloat()
+                                        isPlayingTimeline = true
+                                    },
+                                    modifier = Modifier.weight(0.9f).height(40.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, Color(0xFF818CF8).copy(alpha = 0.5f))
+                                ) {
+                                    Icon(Icons.Default.Movie, contentDescription = null, tint = Color(0xFF818CF8), modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("مع الفيديو 🎬", fontSize = 11.sp, color = Color(0xFF818CF8), fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
                     }
                 }

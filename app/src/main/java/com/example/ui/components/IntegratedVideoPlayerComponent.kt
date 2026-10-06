@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Log
 import android.widget.VideoView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -262,12 +264,28 @@ fun IntegratedVideoPlayerComponent(
                     AndroidView(
                         factory = { ctx ->
                             VideoView(ctx).apply {
-                                setVideoPath(clip.videoUri)
-                                setOnPreparedListener { mp ->
-                                    mp.isLooping = isLooping
-                                    if (isMutedOriginal) mp.setVolume(0f, 0f) else mp.setVolume(1f, 1f)
-                                    if (isPlaying) start()
+                                val rawUri = clip.videoUri ?: ""
+                                val parsedUri = when {
+                                    rawUri.startsWith("content://") || rawUri.startsWith("file://") || rawUri.startsWith("http") -> Uri.parse(rawUri)
+                                    else -> {
+                                        val f = File(rawUri)
+                                        if (f.exists()) Uri.fromFile(f) else Uri.parse(rawUri)
+                                    }
                                 }
+                                setOnErrorListener { _, what, extra ->
+                                    Log.w("IntegratedVideoPlayer", "VideoView playback error: $what, extra: $extra")
+                                    true // Suppresses Android "Can't play this video" error dialog
+                                }
+                                setOnPreparedListener { mp ->
+                                    try {
+                                        mp.isLooping = isLooping
+                                        if (isMutedOriginal) mp.setVolume(0f, 0f) else mp.setVolume(1f, 1f)
+                                        if (isPlaying) start()
+                                    } catch (_: Exception) {}
+                                }
+                                try {
+                                    setVideoURI(parsedUri)
+                                } catch (_: Exception) {}
                             }
                         },
                         update = { videoView ->

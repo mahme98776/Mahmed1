@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Log
 import android.widget.VideoView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -717,7 +719,7 @@ private fun ComparisonViewportContent(
                             .background(Color(0xFF7C3AED))
                     )
 
-                    // Right Screen: Newly Dubbed Video
+                    // Right Screen: Newly Dubbed Video (AI Studio Voice Visualizer)
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -728,7 +730,7 @@ private fun ComparisonViewportContent(
                             clip = clip,
                             currentSeconds = currentSeconds,
                             isPlaying = isPlaying,
-                            isNativeVideo = isNativeVideo,
+                            isNativeVideo = false, // Single VideoView architecture prevents Android hardware decoder crash
                             isMuted = isDubMuted,
                             colorA = Color(0xFF1E1B4B),
                             colorB = Color(0xFF4338CA)
@@ -1361,14 +1363,58 @@ private fun VideoOrCanvasScene(
     colorA: Color,
     colorB: Color
 ) {
-    if (isNativeVideo) {
+    var hasPlaybackError by remember(clip.videoUri) { mutableStateOf(false) }
+
+    if (isNativeVideo && !hasPlaybackError && !clip.videoUri.isNullOrBlank()) {
         AndroidView(
             factory = { ctx ->
                 VideoView(ctx).apply {
-                    setVideoPath(clip.videoUri)
+                    val rawUri = clip.videoUri ?: ""
+                    val parsedUri: Uri? = try {
+                        when {
+                            rawUri.startsWith("content://") || rawUri.startsWith("http://") || rawUri.startsWith("https://") -> Uri.parse(rawUri)
+                            rawUri.startsWith("file://") -> {
+                                val p = Uri.parse(rawUri).path
+                                if (p != null && File(p).exists()) Uri.fromFile(File(p)) else Uri.parse(rawUri)
+                            }
+                            rawUri.startsWith("file:") -> {
+                                val p = rawUri.removePrefix("file:")
+                                val f = File(p)
+                                if (f.exists()) Uri.fromFile(f) else Uri.parse(rawUri)
+                            }
+                            else -> {
+                                val f = File(rawUri)
+                                if (f.exists()) Uri.fromFile(f) else Uri.parse(rawUri)
+                            }
+                        }
+                    } catch (_: Exception) {
+                        null
+                    }
+
+                    setOnErrorListener { _, what, extra ->
+                        Log.w("SplitScreenPreview", "VideoView playback error: $what, extra: $extra")
+                        hasPlaybackError = true
+                        true // Crucial: returning true consumes error & prevents the OS "Can't play this video" dialog
+                    }
                     setOnPreparedListener { mp ->
-                        if (isMuted) mp.setVolume(0f, 0f) else mp.setVolume(1f, 1f)
-                        if (isPlaying) start()
+                        try {
+                            if (isMuted) mp.setVolume(0f, 0f) else mp.setVolume(1f, 1f)
+                            if (isPlaying) start()
+                        } catch (_: Exception) {}
+                    }
+                    try {
+                        if (parsedUri != null) {
+                            val directPath = parsedUri.path
+                            if (directPath != null && File(directPath).exists()) {
+                                setVideoPath(directPath)
+                            } else {
+                                setVideoURI(parsedUri)
+                            }
+                        } else {
+                            hasPlaybackError = true
+                        }
+                    } catch (e: Exception) {
+                        hasPlaybackError = true
                     }
                 }
             },
@@ -1388,23 +1434,185 @@ private fun VideoOrCanvasScene(
             modifier = Modifier.fillMaxSize()
         )
     } else {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
+        // High quality animated cinematic video preview stage (Anime / Studio Scene)
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (!clip.thumbnailPath.isNullOrBlank() && File(clip.thumbnailPath).exists()) {
+                val bitmap = remember(clip.thumbnailPath) {
+                    try { BitmapFactory.decodeFile(clip.thumbnailPath) } catch (_: Exception) { null }
+                }
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = clip.title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.45f))
+                    )
+                }
+            } else {
+                // Dynamic animated cinematic backdrop
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
 
-            drawRect(
-                brush = Brush.verticalGradient(listOf(colorA, colorB))
-            )
+                    drawRect(brush = Brush.verticalGradient(listOf(colorA, colorB)))
 
-            val waveOffset = (currentSeconds * 25f) % w
-            for (i in 0..8) {
-                val x = (i * w / 8f + waveOffset) % w
-                drawLine(
-                    color = Color.White.copy(alpha = 0.15f),
-                    start = Offset(x, 0f),
-                    end = Offset(x, h),
-                    strokeWidth = 1f
-                )
+                    val waveOffset = (currentSeconds * 30f) % w
+                    for (i in 0..10) {
+                        val x = (i * w / 10f + waveOffset) % w
+                        drawLine(
+                            color = Color(0xFFA78BFA).copy(alpha = 0.20f),
+                            start = Offset(x, 0f),
+                            end = Offset(x, h),
+                            strokeWidth = 1.5f
+                        )
+                    }
+
+                    // Radial glow center stage
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFF818CF8).copy(alpha = 0.35f), Color.Transparent),
+                            center = Offset(w / 2f, h / 2f),
+                            radius = w * 0.40f
+                        ),
+                        center = Offset(w / 2f, h / 2f),
+                        radius = w * 0.40f
+                    )
+                }
+            }
+
+            // Cinematic Studio Overlay & Speaking Character
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Top Meta Bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color.Black.copy(alpha = 0.65f),
+                        border = BorderStroke(0.8.dp, Color(0xFF6366F1).copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(text = "🔴 REC 4K UHD", color = Color(0xFFEF4444), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(4.dp))
+                            Text(text = clip.coverEmoji, fontSize = 11.sp)
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFF0F172A).copy(alpha = 0.75f),
+                        border = BorderStroke(0.8.dp, Color(0xFF38BDF8).copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            text = formatSmpteTimecode(currentSeconds),
+                            color = Color(0xFF38BDF8),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                // Center Character & Lip-Sync Speaking Indicator
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    val activeLine = clip.scriptLines.firstOrNull { currentSeconds >= it.startSeconds && currentSeconds <= it.endSeconds }
+                    val isCharacterSpeaking = isPlaying && activeLine != null
+                    val lipSyncBounce = if (isCharacterSpeaking) ((currentSeconds * 6f) % 1f) * 6f else 0f
+
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isCharacterSpeaking) Color(0xFF4F46E5) else Color(0xFF1E293B),
+                        border = BorderStroke(if (isCharacterSpeaking) 2.dp else 1.dp, if (isCharacterSpeaking) Color(0xFF34D399) else Color(0xFF64748B)),
+                        modifier = Modifier.size(if (isCharacterSpeaking) 52.dp else 46.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = activeLine?.characterAvatar ?: clip.coverEmoji.take(2),
+                                fontSize = if (isCharacterSpeaking) 26.sp else 22.sp
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color.Black.copy(alpha = 0.75f),
+                        border = BorderStroke(0.8.dp, Color(0xFF818CF8).copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = if (isCharacterSpeaking) "🎙️ نطق ودبلجة: ${activeLine?.characterName}" else clip.title.take(24),
+                            color = if (isCharacterSpeaking) Color(0xFF34D399) else Color(0xFFE2E8F0),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                // Bottom Spectrum Visualizer & Subtitle Overlay
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Audio equalizer bars
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        modifier = Modifier.height(14.dp)
+                    ) {
+                        for (bar in 0..12) {
+                            val barHeight = if (isPlaying) (((bar * 3 + (currentSeconds * 15).toInt()) % 12) + 3).dp else 3.dp
+                            Box(
+                                modifier = Modifier
+                                    .width(2.5.dp)
+                                    .height(barHeight)
+                                    .background(
+                                        brush = Brush.verticalGradient(listOf(Color(0xFF34D399), Color(0xFF6366F1))),
+                                        shape = RoundedCornerShape(1.dp)
+                                    )
+                            )
+                        }
+                    }
+
+                    if (hasPlaybackError) {
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFFDC2626).copy(alpha = 0.85f),
+                            modifier = Modifier.clickable { hasPlaybackError = false }
+                        ) {
+                            Text(
+                                text = "فيديو مولد بالذكاء الاصطناعي • اضغط لإعادة المحاولة 🔄",
+                                color = Color.White,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

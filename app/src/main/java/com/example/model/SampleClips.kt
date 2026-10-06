@@ -11,7 +11,8 @@ data class DubbingClip(
     val scriptLines: List<ScriptLine>,
     val videoUri: String? = null,
     val isImportedVideo: Boolean = false,
-    val thumbnailPath: String? = null
+    val thumbnailPath: String? = null,
+    val dubbedAudioPath: String? = null
 )
 
 object SampleClipsRepository {

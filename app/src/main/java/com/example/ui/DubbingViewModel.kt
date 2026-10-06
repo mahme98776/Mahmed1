@@ -1585,18 +1585,19 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
             )
         }
 
-        // Play recorded voice if available and at start
+        // Play recorded master voice if available and at start
         val audioPath = _uiState.value.recordedAudioPath
-        if (audioPath != null && File(audioPath).exists() && _uiState.value.currentPlaybackSeconds < 0.5f) {
+        val hasMasterTrack = audioPath != null && File(audioPath).exists() && (audioPath == _uiState.value.currentClip.dubbedAudioPath)
+        if (hasMasterTrack && _uiState.value.currentPlaybackSeconds < 0.5f) {
             if (_uiState.value.autoVoiceRecognitionEnabled) {
                 instantDubbingEngine.playTransformedAudio(
-                    filePath = audioPath,
+                    filePath = audioPath!!,
                     detectedGender = _uiState.value.lastDetectedGender,
                     volume = _uiState.value.dubVolume
                 )
             } else {
                 recordingManager.playAudioWithEffectParams(
-                    filePath = audioPath,
+                    filePath = audioPath!!,
                     params = _uiState.value.customEffectParams,
                     volume = _uiState.value.dubVolume
                 )
@@ -1624,7 +1625,7 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
                     val activeIdx = _uiState.value.scriptLines.indexOfFirst {
                         newPos >= it.startSeconds && newPos <= it.endSeconds
                     }
-                    if (activeIdx != -1 && activeIdx != lastSpokenLineIndex && !_uiState.value.isMutedDub) {
+                    if (activeIdx != -1 && activeIdx != lastSpokenLineIndex && !_uiState.value.isMutedDub && !hasMasterTrack) {
                         lastSpokenLineIndex = activeIdx
                         val line = _uiState.value.scriptLines[activeIdx]
                         playDubbedAudioForLine(line)
@@ -3796,7 +3797,7 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
             selectedBgmStyle = if (autoDubberState.value.selectedStyle == AutoDubbingStyle.CLASSIC_ANIME) BgmStyle.ORCHESTRAL else BgmStyle.CINEMATIC,
             currentPlaybackSeconds = 0f,
             activeLineIndex = -1,
-            recordedAudioPath = null
+            recordedAudioPath = clip.dubbedAudioPath
         )
     }
 
@@ -3817,28 +3818,37 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun previewSpeechForLine(line: ScriptLine) {
+        val resolveProfile = {
+            ttsManager.voiceProfiles.find { 
+                when (line.voiceType) {
+                    "HERO_MALE" -> it.id == "hero_male"
+                    "HEROINE_FEMALE" -> it.id == "heroine_female"
+                    "EPIC_NARRATOR" -> it.id == "epic_narrator"
+                    "FEMALE" -> it.id == "natural_arabic_female"
+                    "CARTOON" -> it.id == "cartoon_hero"
+                    "DRAMATIC" -> it.id == "male_narrator"
+                    "TECH" -> it.id == "cyber_bot"
+                    else -> it.id == "natural_arabic_male"
+                }
+            } ?: ttsManager.voiceProfiles.first()
+        }
+
         if (!ttsManager.isEngineReady()) {
-            _uiState.value = _uiState.value.copy(
-                toastMessage = if (ttsManager.initState.value.state == TtsEngineState.INITIALIZING)
-                    "محرك الصوت قيد التهيئة، يرجى الانتظار ثوانٍ... ⏳"
-                else
-                    "محرك الصوت غير جاهز (${ttsManager.initState.value.errorMessage ?: "تأكد من إعدادات TTS"}) ⚠️"
-            )
+            viewModelScope.launch {
+                val ready = ttsManager.awaitInitialization(2500L)
+                if (ready) {
+                    val profile = resolveProfile()
+                    ttsManager.speakText(line.textArabic, profile, "ar")
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        toastMessage = "جاري تهيئة الصوت العربي المسموع... ⏳"
+                    )
+                }
+            }
             return
         }
-        val profile = ttsManager.voiceProfiles.find { 
-            when (line.voiceType) {
-                "HERO_MALE" -> it.id == "hero_male"
-                "HEROINE_FEMALE" -> it.id == "heroine_female"
-                "EPIC_NARRATOR" -> it.id == "epic_narrator"
-                "FEMALE" -> it.id == "natural_arabic_female"
-                "CARTOON" -> it.id == "cartoon_hero"
-                "DRAMATIC" -> it.id == "male_narrator"
-                "TECH" -> it.id == "cyber_bot"
-                else -> it.id == "natural_arabic_male"
-            }
-        } ?: ttsManager.voiceProfiles.first()
 
+        val profile = resolveProfile()
         val langCode = autoDubberState.value.selectedLanguage.code
         ttsManager.speakText(line.textArabic, profile, langCode)
     }

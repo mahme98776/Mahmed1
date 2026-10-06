@@ -160,7 +160,6 @@ fun VideoAutoDubberScreen(
     var isSoloDub by remember { mutableStateOf(false) }
     var isVocalClarityActive by remember { mutableStateOf(false) }
     var showEditLineModalIndex by remember { mutableStateOf<Int?>(null) }
-    var showPythonCodeModal by remember { mutableStateOf(false) }
     var showCloudTtsDialog by remember { mutableStateOf(false) }
     var showShareDialog by remember { mutableStateOf(false) }
     var showVattSubtitlesDialog by remember { mutableStateOf(false) }
@@ -2404,15 +2403,15 @@ fun VideoAutoDubberScreen(
                 }
             }
 
-            // 7. Python Automation Script Card (Ready to Copy & Run)
+            // 7. Direct Dubbed Voice Audio Player Card
             item {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("python_script_card"),
+                        .testTag("direct_dubbed_audio_player_card"),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                    border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.4f))
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1B4B)),
+                    border = BorderStroke(1.2.dp, Color(0xFF8B5CF6).copy(alpha = 0.6f))
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Row(
@@ -2421,36 +2420,44 @@ fun VideoAutoDubberScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Terminal,
-                                    contentDescription = null,
-                                    tint = Color(0xFF38BDF8),
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xFF8B5CF6).copy(alpha = 0.25f),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.GraphicEq,
+                                            contentDescription = null,
+                                            tint = Color(0xFFA78BFA),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = "كود Python للدبلجة التلقائية",
+                                        text = "الدبلجة الصوتية المباشرة (صوت حقيقي مسموع)",
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
+                                        fontSize = 14.5.sp,
                                         color = Color.White
                                     )
                                     Text(
-                                        text = "مُستخرج بالتوقيتات والنصوص وجاهز للتشغيل",
+                                        text = "أصوات بشرية مستنسخة بالذكاء الاصطناعي بدلاً من الترجمة النصية",
                                         fontSize = 11.sp,
-                                        color = Color(0xFF94A3B8)
+                                        color = Color(0xFFC4B5FD)
                                     )
                                 }
                             }
 
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFF0284C7).copy(alpha = 0.25f),
-                                border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.4f))
+                                color = Color(0xFF10B981).copy(alpha = 0.2f),
+                                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.5f))
                             ) {
                                 Text(
-                                    text = "Python + FFmpeg",
-                                    color = Color(0xFF38BDF8),
+                                    text = "صوت ناطق 🎙️",
+                                    color = Color(0xFF34D399),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -2458,53 +2465,82 @@ fun VideoAutoDubberScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(12.dp))
-
-                        Text(
-                            text = "تم إنشاء كود برمجي متكامل يحتوي على كافة المقاطع (${dubbedClip.scriptLines.size} مقاطع) مع توقيتاتها ونصوصها المترجمة، مدمجاً مع مكتبة gTTS و FFmpeg لدبلجة الفيديو فوراً على حاسوبك بضغطة زر واحدة.",
-                            fontSize = 12.sp,
-                            color = Color(0xFFCBD5E1),
-                            lineHeight = 18.sp
-                        )
-
                         Spacer(Modifier.height(14.dp))
 
+                        // Play/Pause Full Dubbed Voice Button
+                        Button(
+                            onClick = {
+                                viewModel.applyDubbedClipToStudio(dubbedClip)
+                                viewModel.setOriginalVolume(0.0f)
+                                viewModel.setDubVolume(1.5f)
+                                viewModel.togglePlayPause()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("play_direct_dubbing_voice_btn"),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (studioUiState.isPlaying) Color(0xFFDC2626) else Color(0xFF7C3AED)
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (studioUiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (studioUiState.isPlaying) "⏸️ إيقاف مؤقت للدبلجة الصوتية" else "▶️ تشغيل وسماع الصوت المدبلج الآن (مباشر)",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        // Quick volume and mute status row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(
-                                onClick = { showPythonCodeModal = true },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .testTag("view_python_code_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
-                            ) {
-                                Icon(Icons.Default.Code, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("عرض ونسخ الكود", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            }
-
                             OutlinedButton(
                                 onClick = {
-                                    val generatedCode = generatePythonScript(dubbedClip)
-                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = ClipData.newPlainText("Python Dubbing Script", generatedCode)
-                                    clipboard.setPrimaryClip(clip)
-                                    Toast.makeText(context, "تم نسخ كود Python بالكامل إلى الحافظة! 📋", Toast.LENGTH_LONG).show()
+                                    viewModel.toggleMuteOriginal()
                                 },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .testTag("quick_copy_python_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, Color(0xFF38BDF8))
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, Color(0xFF818CF8).copy(alpha = 0.4f))
                             ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("نسخ سريع للكود", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                                Icon(
+                                    imageVector = if (studioUiState.isMutedOriginal) Icons.Default.VolumeDown else Icons.Default.VolumeUp,
+                                    contentDescription = null,
+                                    tint = if (studioUiState.isMutedOriginal) Color(0xFFEF4444) else Color(0xFF818CF8),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (studioUiState.isMutedOriginal) "الفيديو الأصلي: صامت 🔇" else "صوت الفيديو: شغال 🔉",
+                                    fontSize = 11.sp,
+                                    color = Color.White
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    viewModel.setDubVolume(1.8f)
+                                    viewModel.setOriginalVolume(0.0f)
+                                    Toast.makeText(context, "تم رفع صوت الدبلجة للحد الأقصى (180%) وكتم الفيديو الأصلي 🎙️🔊", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                            ) {
+                                Icon(Icons.Default.VolumeUp, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("تضخيم صوت الدبلجة 🔊", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -2515,100 +2551,7 @@ fun VideoAutoDubberScreen(
     }
     }
 
-    // Python Script Viewer & Direct Copy Dialog
-    if (showPythonCodeModal && autoDubState.resultClip != null) {
-        val clip = autoDubState.resultClip!!
-        val pythonCode = generatePythonScript(clip)
 
-        AlertDialog(
-            onDismissRequest = { showPythonCodeModal = false },
-            title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Code,
-                            contentDescription = null,
-                            tint = Color(0xFF38BDF8),
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("كود Python الجاهز للتشغيل", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    }
-                    IconButton(onClick = { showPythonCodeModal = false }) {
-                        Icon(Icons.Default.Close, contentDescription = "إغلاق")
-                    }
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(380.dp)
-                ) {
-                    Text(
-                        text = "يحتوي هذا الكود على جميع المقاطع والتوقيتات المستخرجة (${clip.scriptLines.size} مقاطع). انسخه وشغّله مباشرة في جهازك:",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF0F172A),
-                        border = BorderStroke(1.dp, Color(0xFF334155)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    ) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(12.dp)
-                        ) {
-                            item {
-                                Text(
-                                    text = pythonCode,
-                                    fontSize = 11.sp,
-                                    color = Color(0xFFE2E8F0),
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clipData = ClipData.newPlainText("Python Dubbing Script", pythonCode)
-                        clipboard.setPrimaryClip(clipData)
-                        Toast.makeText(context, "تم نسخ الكود كاملاً! جاهز للتشغيل 🚀", Toast.LENGTH_LONG).show()
-                        showPythonCodeModal = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("نسخ الكود بالكامل", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { showPythonCodeModal = false },
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("إغلاق")
-                }
-            }
-        )
-    }
 
     // Cloud TTS Configuration Dialog (ElevenLabs / Google Cloud / Device TTS)
     if (showCloudTtsDialog) {
@@ -2806,94 +2749,4 @@ fun VideoAutoDubberScreen(
     }
 }
 
-/**
- * Helper to dynamically generate a clean, executable Python script with
- * exact segment timestamps, original speech and Arabic translations.
- */
-fun generatePythonScript(clip: DubbingClip): String {
-    val d = "$"
-    val segmentsBuilder = StringBuilder()
-    clip.scriptLines.forEachIndexed { idx, line ->
-        val origClean = line.textOriginal.replace("\"", "\\\"")
-        val arabClean = line.textArabic.replace("\"", "\\\"")
-        segmentsBuilder.append(
-            """    {
-        "id": ${idx + 1},
-        "start": ${line.startSeconds},
-        "end": ${line.endSeconds},
-        "character": "${line.characterName}",
-        "original": "$origClean",
-        "arabic": "$arabClean"
-    }"""
-        )
-        if (idx < clip.scriptLines.size - 1) {
-            segmentsBuilder.append(",\n")
-        }
-    }
 
-    return """
-import os
-import subprocess
-from gtts import gTTS
-
-# ---------------------------------------------------------
-# 1. التوقيتات والنصوص المستخرجة تلقائياً من الفيديو (${clip.title})
-# ---------------------------------------------------------
-DUBBING_SEGMENTS = [
-$segmentsBuilder
-]
-
-INPUT_VIDEO = "input_video.mp4"
-OUTPUT_VIDEO = "output_dubbed_video.mp4"
-TEMP_DIR = "dub_temp"
-
-os.makedirs(TEMP_DIR, exist_ok=True)
-
-# ---------------------------------------------------------
-# 2. توليد الأصوات العربية الفصيحة بدقة لكل مقطع زمني (TTS)
-# ---------------------------------------------------------
-audio_filters = []
-audio_inputs = []
-
-print("🚀 بدء توليد المقاطع الصوتية العربية بالذكاء الاصطناعي...")
-
-for idx, seg in enumerate(DUBBING_SEGMENTS):
-    audio_path = os.path.join(TEMP_DIR, "seg_" + str(seg["id"]) + ".mp3")
-    
-    # توليد الصوت باللغة العربية الفصحى
-    tts = gTTS(text=seg["arabic"], lang="ar", slow=False)
-    tts.save(audio_path)
-    
-    delay_ms = int(seg["start"] * 1000)
-    audio_inputs.extend(["-i", audio_path])
-    
-    # تأخير الصوت ليطابق بداية المشهد بدقة
-    audio_filters.append("[" + str(idx + 1) + ":a]adelay=" + str(delay_ms) + "|" + str(delay_ms) + "[a" + str(idx) + "]")
-
-# دمج المقاطع الصوتية في تراك صوتي واحد
-mix_inputs = "".join(["[a" + str(i) + "]" for i in range(len(DUBBING_SEGMENTS))])
-filter_complex = ";".join(audio_filters) + ";" + mix_inputs + "amix=inputs=" + str(len(DUBBING_SEGMENTS)) + ":dropout_transition=2[outa]"
-
-# ---------------------------------------------------------
-# 3. دمج الصوت العربي فوق الفيديو وكتم الصوت الأجنبي القديم
-# ---------------------------------------------------------
-print("🎬 جاري دمج الصوت العربي مع الفيديو الأصلي عبر FFmpeg...")
-
-ffmpeg_cmd = [
-    "ffmpeg", "-y",
-    "-i", INPUT_VIDEO,
-    *audio_inputs,
-    "-filter_complex", filter_complex,
-    "-map", "0:v",
-    "-map", "[outa]",
-    "-c:v", "copy",
-    "-c:a", "aac",
-    "-b:a", "192k",
-    OUTPUT_VIDEO
-]
-
-subprocess.run(ffmpeg_cmd, check=True)
-
-print("🎉 تم الانتهاء بنجاح! تم حفظ الفيديو المدبلج في: " + OUTPUT_VIDEO)
-""".trimIndent()
-}
