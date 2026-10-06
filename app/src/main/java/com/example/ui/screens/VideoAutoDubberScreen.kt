@@ -54,9 +54,11 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -170,6 +172,14 @@ fun VideoAutoDubberScreen(
     val cloudTtsConfig by viewModel.cloudTtsConfig.collectAsState()
     val currentlyPreviewingVoiceId by viewModel.currentlyPreviewingVoiceId.collectAsState()
     val isSpeaking by viewModel.ttsManager.isSpeaking.collectAsState()
+
+    LaunchedEffect(autoDubState.resultClip?.id) {
+        autoDubState.resultClip?.let { clip ->
+            viewModel.applyDubbedClipToStudio(clip)
+            viewModel.setOriginalVolume(0.0f)
+            viewModel.setDubVolume(1.4f)
+        }
+    }
 
     // Video File Picker Launcher
     val videoPickerLauncher = rememberLauncherForActivityResult(
@@ -2064,7 +2074,7 @@ fun VideoAutoDubberScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "🎬 معاينة الفيديو المدبلج والمكساج النهائي:",
+                        text = "🎬 معاينة الفيديو المدبلج بصوت الذكاء الاصطناعي:",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -2077,7 +2087,7 @@ fun VideoAutoDubberScreen(
                         border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.4f))
                     ) {
                         Text(
-                            text = "مقارنة منقسمة متزامنة 🔲",
+                            text = "دبلجة صوتية مسموعة 🎙️✓",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF34D399),
@@ -2087,12 +2097,39 @@ fun VideoAutoDubberScreen(
                 }
             }
 
-            // Split-Screen Preview & Compare Component with Synchronized Playback, Error Audit & Lettering
+            // الزر الرئيسي لتشغيل الدبلجة الصوتية فوراً بصوت مسموع بدون تشويش
             item {
+                Button(
+                    onClick = { viewModel.togglePlayPause() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (studioUiState.isPlaying) Color(0xFFDC2626) else Color(0xFF059669)
+                    )
+                ) {
+                    Icon(
+                        imageVector = if (studioUiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (studioUiState.isPlaying) "⏸️ إيقاف مؤقت للدبلجة" else "▶️ تشغيل الفيديو بالدبلجة الصوتية الكاملة (صوت عربي مسموع)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+
+            // Split-Screen Preview & Compare Component with Synchronized Playback
+            item {
+                val effectiveLines = if (studioUiState.scriptLines.isNotEmpty()) studioUiState.scriptLines else dubbedClip.scriptLines
                 SplitScreenPreviewCompareComponent(
                     clip = dubbedClip,
-                    scriptLines = studioUiState.scriptLines,
-                    activeLine = studioUiState.scriptLines.getOrNull(studioUiState.activeLineIndex),
+                    scriptLines = effectiveLines,
+                    activeLine = effectiveLines.getOrNull(studioUiState.activeLineIndex),
                     currentSeconds = studioUiState.currentPlaybackSeconds,
                     isPlaying = studioUiState.isPlaying,
                     originalVolume = studioUiState.originalVolume,
@@ -2474,139 +2511,6 @@ fun VideoAutoDubberScreen(
                 }
             }
 
-            // 8. Synchronized Arabic Dialogue List (Editable & Playable)
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "📜 سيناريو الحوار المدبلج (${dubbedClip.scriptLines.size} مقاطع):",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                            Text(
-                                text = "اضغط لسماع أي مقطع",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-
-                        dubbedClip.scriptLines.forEachIndexed { index, line ->
-                            val isActive = studioUiState.activeLineIndex == index
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isActive)
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
-                                else
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                border = if (isActive) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surface,
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(line.characterAvatar, fontSize = 18.sp)
-                                        }
-                                    }
-
-                                    Spacer(Modifier.width(10.dp))
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = line.characterName,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            // Gender Badge
-                                            val genderLabel = when (line.speakerGender) {
-                                                "FEMALE" -> "👩 أنثى"
-                                                "CHILD" -> "🧒 طفل"
-                                                else -> "👨 ذكر"
-                                            }
-                                            val genderColor = when (line.speakerGender) {
-                                                "FEMALE" -> Color(0xFFEC4899)
-                                                "CHILD" -> Color(0xFFF59E0B)
-                                                else -> Color(0xFF3B82F6)
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = genderColor.copy(alpha = 0.15f),
-                                                border = BorderStroke(1.dp, genderColor.copy(alpha = 0.3f))
-                                            ) {
-                                                Text(
-                                                    text = "$genderLabel (${line.genderConfidence}%)",
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = genderColor,
-                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                            // Timing Badge
-                                            Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = MaterialTheme.colorScheme.surface
-                                            ) {
-                                                Text(
-                                                    text = "⏱️ ${line.startSeconds.toInt()}ث - ${line.endSeconds.toInt()}ث",
-                                                    fontSize = 10.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        }
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = line.textArabic,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-
-                                    Spacer(Modifier.width(8.dp))
-
-                                    IconButton(
-                                        onClick = {
-                                            viewModel.previewSpeechForLine(line)
-                                        },
-                                        modifier = Modifier.testTag("preview_line_${index}")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.PlayArrow,
-                                            contentDescription = "استماع",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
     }

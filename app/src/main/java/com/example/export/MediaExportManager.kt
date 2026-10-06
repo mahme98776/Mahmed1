@@ -943,7 +943,7 @@ class MediaExportManager(private val context: Context) {
         syncOffsetMs: Long = 0L
     ): File? {
         return try {
-            val sampleRate = 44100
+            val sampleRate = 16000
             val channels = 1
             val bytesPerSample = 2 // 16-bit PCM
             val bytesPerSec = sampleRate * channels * bytesPerSample
@@ -973,6 +973,20 @@ class MediaExportManager(private val context: Context) {
                         masterPcm[startByte + i + 1] = ((mixed.toInt() shr 8) and 0xFF).toByte()
                     }
                 }
+            }
+
+            // Encode to standard AAC m4a so MediaMuxer MPEG-4 can multiplex the audio track seamlessly
+            val floatSamples = FloatArray(masterPcm.size / 2)
+            for (i in floatSamples.indices) {
+                val s = ((masterPcm[i * 2].toInt() and 0xFF) or (masterPcm[i * 2 + 1].toInt() shl 8)).toShort()
+                floatSamples[i] = (s.toFloat() / 32768.0f) * 1.30f // Boost volume for clear dialogue dubbing
+            }
+
+            val aacFile = File(context.cacheDir, "dubbed_master_${System.currentTimeMillis()}.m4a")
+            val processor = com.example.audio.AudioEffectsProcessor(context)
+            val aacSuccess = processor.encodePcmToM4a(floatSamples, sampleRate, channels, aacFile)
+            if (aacSuccess && aacFile.exists() && aacFile.length() > 500) {
+                return aacFile
             }
 
             val outFile = File(context.cacheDir, "dubbed_master_${System.currentTimeMillis()}.wav")

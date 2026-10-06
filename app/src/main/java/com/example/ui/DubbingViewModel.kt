@@ -1604,7 +1604,8 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
         }
 
         playbackJob = viewModelScope.launch {
-            val totalSeconds = _uiState.value.currentClip.durationSeconds.toFloat()
+            val totalSeconds = _uiState.value.currentClip.durationSeconds.toFloat().coerceAtLeast(1f)
+            var lastSpokenLineIndex = -1
             while (isActive && _uiState.value.isPlaying) {
                 delay(50)
                 val newPos = _uiState.value.currentPlaybackSeconds + 0.05f
@@ -1617,10 +1618,16 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
                     SoundEffectsGenerator.stopBgm()
                     recordingManager.stopPlayback()
                     instantDubbingEngine.stopPlayback()
+                    ttsManager.stop()
                     break
                 } else {
                     val activeIdx = _uiState.value.scriptLines.indexOfFirst {
                         newPos >= it.startSeconds && newPos <= it.endSeconds
+                    }
+                    if (activeIdx != -1 && activeIdx != lastSpokenLineIndex && !_uiState.value.isMutedDub) {
+                        lastSpokenLineIndex = activeIdx
+                        val line = _uiState.value.scriptLines[activeIdx]
+                        playDubbedAudioForLine(line)
                     }
                     _uiState.value = _uiState.value.copy(
                         currentPlaybackSeconds = newPos,
@@ -1628,6 +1635,22 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * تشغيل الصوت المدبلج الفعلي (سواء كان ملف صوتي مستنسخ أو نطق TTS فوري) للمقطع الحالي
+     */
+    fun playDubbedAudioForLine(line: ScriptLine) {
+        val audioPath = line.customAudioPath
+        if (audioPath != null && File(audioPath).exists()) {
+            recordingManager.playAudioWithEffectParams(
+                filePath = audioPath,
+                params = _uiState.value.customEffectParams,
+                volume = _uiState.value.dubVolume.coerceIn(0.8f, 2.0f)
+            )
+        } else if (line.textArabic.isNotBlank()) {
+            previewSpeechForLine(line)
         }
     }
 
