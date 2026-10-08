@@ -166,6 +166,8 @@ fun VideoAutoDubberScreen(
     val savedGeminiKey by viewModel.geminiApiKey.collectAsState()
     var showExtractKeyDialog by remember { mutableStateOf(false) }
     var showInAppGuideDialog by remember { mutableStateOf(false) }
+    var videoUrlInput by remember { mutableStateOf("") }
+    var isUrlImportLoading by remember { mutableStateOf(false) }
 
     val vattState by viewModel.vattState.collectAsState()
     val cloudTtsConfig by viewModel.cloudTtsConfig.collectAsState()
@@ -645,47 +647,152 @@ fun VideoAutoDubberScreen(
                             }
                         }
                     } else {
-                        // Empty Drop-zone
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                                .clickable { videoPickerLauncher.launch("video/*") }
-                                .padding(vertical = 26.dp, horizontal = 16.dp),
-                            contentAlignment = Alignment.Center
+                        // Dual Import: Local File or Online Video Link
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                            // 1. Device File Picker Card
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { videoPickerLauncher.launch("video/*") }
+                                    .testTag("pick_device_video_button")
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.size(56.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.FileDownload,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(28.dp)
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.FileDownload,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "اختيار ملف فيديو من ذاكرة الجهاز 📁",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = "يدعم مقاطع MP4, MKV, MOV, WebM وغيرها حتى ساعات كاملة",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
-                                Spacer(Modifier.height(12.dp))
-                                Text(
-                                    text = "اضغط لاختيار فيديو من جهازك",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "يدعم مقاطع MP4, MKV, MOV, WebM وغيرها",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            }
+
+                            // 2. Direct Video URL / Web Link Input Box
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color(0xFF3B82F6).copy(alpha = 0.08f),
+                                border = BorderStroke(1.2.dp, Color(0xFF3B82F6).copy(alpha = 0.4f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color(0xFF3B82F6),
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Language,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "أو أدخل رابط الفيديو / يوتيوب مباشرة 🔗",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+
+                                    Spacer(Modifier.height(10.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = videoUrlInput,
+                                            onValueChange = { videoUrlInput = it },
+                                            placeholder = {
+                                                Text(
+                                                    "ضع رابط فيديو (https://... أو YouTube)",
+                                                    fontSize = 11.5.sp,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("video_url_text_field"),
+                                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp)
+                                        )
+
+                                        Button(
+                                            onClick = {
+                                                if (videoUrlInput.isNotBlank()) {
+                                                    isUrlImportLoading = true
+                                                    viewModel.importVideoFromUrl(videoUrlInput)
+                                                    isUrlImportLoading = false
+                                                }
+                                            },
+                                            enabled = videoUrlInput.isNotBlank() && !isUrlImportLoading,
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF3B82F6)
+                                            ),
+                                            modifier = Modifier.testTag("load_video_url_button")
+                                        ) {
+                                            if (isUrlImportLoading) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = Color.White
+                                                )
+                                            } else {
+                                                Text("جلب ⚡", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

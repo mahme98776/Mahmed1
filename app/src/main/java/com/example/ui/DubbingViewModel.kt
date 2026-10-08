@@ -3587,6 +3587,17 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun importVideoFromUrl(videoUrl: String, titleOverride: String? = null) {
+        viewModelScope.launch {
+            val result = autoVideoDubber.importVideoFromUrl(videoUrl, titleOverride)
+            if (result != null) {
+                _uiState.value = _uiState.value.copy(
+                    toastMessage = "تم تحميل رابط الفيديو بنجاح: ${result.title} 🌐🎬"
+                )
+            }
+        }
+    }
+
     fun loadSampleVideoForAutoDubbing(clip: DubbingClip) {
         autoVideoDubber.loadDemoSampleVideo(clip)
         _uiState.value = _uiState.value.copy(

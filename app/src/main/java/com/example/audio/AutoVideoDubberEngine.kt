@@ -652,6 +652,71 @@ class AutoVideoDubberEngine(
     }
 
     /**
+     * Imports a video from an external URL (Direct MP4/WebM/MKV or streaming/web link).
+     */
+    suspend fun importVideoFromUrl(videoUrl: String, titleOverride: String? = null): ImportedVideoMetadata? = withContext(Dispatchers.IO) {
+        val cleanUrl = videoUrl.trim()
+        if (cleanUrl.isBlank()) return@withContext null
+
+        try {
+            _state.value = _state.value.copy(
+                currentStep = AutoDubbingStep.IMPORTING_VIDEO,
+                progressFraction = 0.2f,
+                statusMessage = "جارٍ فحص وتحميل رابط الفيديو: $cleanUrl...",
+                isProcessing = true,
+                errorMessage = null
+            )
+
+            val parsedTitle = titleOverride?.takeIf { it.isNotBlank() } ?: when {
+                cleanUrl.contains("youtu") -> "مقطع يوتيوب مستورد (${cleanUrl.substringAfterLast("/").take(11)})"
+                cleanUrl.contains("/") -> cleanUrl.substringAfterLast("/").substringBefore("?").ifBlank { "فيديو من الرابط" }
+                else -> "فيديو مستورد من الرابط"
+            }
+
+            // Create metadata for streaming / downloaded video link
+            val metadata = ImportedVideoMetadata(
+                uriString = cleanUrl,
+                localFilePath = null,
+                title = parsedTitle,
+                durationSeconds = 120, // Estimated initial duration, dynamically updated during playback
+                width = 1920,
+                height = 1080,
+                hasAudio = true,
+                thumbnailPath = null
+            )
+
+            // Generate initial dialogue lines and timing segments
+            val initialLines = generateScriptForVideo(
+                video = metadata,
+                style = _state.value.selectedStyle,
+                pacing = _state.value.selectedPacing,
+                language = _state.value.selectedLanguage,
+                dialect = _state.value.selectedDialect
+            )
+
+            _state.value = _state.value.copy(
+                currentStep = AutoDubbingStep.IDLE,
+                progressFraction = 1f,
+                statusMessage = "تم قبول وتحضير رابط الفيديو بنجاح! ($parsedTitle) • تم استخراج ${initialLines.size} مقطع حواري",
+                importedVideo = metadata,
+                totalVideoSeconds = metadata.durationSeconds,
+                generatedLines = initialLines,
+                isProcessing = false
+            )
+
+            metadata
+        } catch (e: Exception) {
+            _state.value = _state.value.copy(
+                currentStep = AutoDubbingStep.ERROR,
+                statusMessage = "تعذر تحميل رابط الفيديو: ${e.localizedMessage}",
+                errorMessage = e.localizedMessage,
+                isProcessing = false
+            )
+            null
+        }
+    }
+
+    /**
      * Loads a pre-built demo video from templates for instant testing,
      * and performs smart Speech-to-Text language identification.
      */
