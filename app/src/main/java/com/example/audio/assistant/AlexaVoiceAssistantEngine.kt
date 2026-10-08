@@ -16,6 +16,7 @@ import com.example.ui.DubbingViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -146,6 +147,7 @@ class AlexaVoiceAssistantEngine(
     private val _isContinuousWakeWordListening = MutableStateFlow(false)
     val isContinuousWakeWordListening: StateFlow<Boolean> = _isContinuousWakeWordListening.asStateFlow()
 
+    private val internalScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var executionScope: CoroutineScope? = null
     private var isListeningSessionActive = false
     private var activeViewModel: DubbingViewModel? = null
@@ -166,6 +168,9 @@ class AlexaVoiceAssistantEngine(
     fun submitTextCommand(text: String, viewModel: DubbingViewModel, onNavigate: (String) -> Unit) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        if (executionScope == null) {
+            executionScope = internalScope
+        }
         activeViewModel = viewModel
         activeNavigationCallback = onNavigate
         consecutiveErrorCount = 0
@@ -476,7 +481,8 @@ class AlexaVoiceAssistantEngine(
         viewModel: DubbingViewModel,
         onNavigate: (String) -> Unit
     ) {
-        executionScope?.launch(Dispatchers.Main) {
+        val scope = executionScope ?: internalScope
+        scope.launch(Dispatchers.Main) {
             triggerHapticFeedback(50L)
             when (command.detectedIntent) {
                 AlexaVoiceIntent.ASSIST_BLIND_READ_STATUS -> {
@@ -697,7 +703,7 @@ class AlexaVoiceAssistantEngine(
                             } catch (_: Exception) {}
                         }
                     } else if (rawSpoken.length > 2) {
-                        executionScope?.launch(Dispatchers.IO) {
+                        scope.launch(Dispatchers.IO) {
                             try {
                                 val flexibleAction = viewModel.geminiUnifiedClient.parseFlexibleIntent(rawSpoken)
                                 withContext(Dispatchers.Main) {

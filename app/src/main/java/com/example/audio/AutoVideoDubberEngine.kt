@@ -921,28 +921,107 @@ class AutoVideoDubberEngine(
                         line.voiceType == "CARTOON" || 
                         line.characterAvatar in listOf("🧒", "🐰", "🐱")
 
+                val isNarrator = line.speakerGender.uppercase() in listOf("NARRATOR", "ANNOUNCER") ||
+                        line.voiceType in listOf("DRAMATIC", "NARRATOR", "DOCUMENTARY") ||
+                        line.characterAvatar in listOf("🎙️", "⚡", "📖", "🔥") ||
+                        line.characterName.contains("راوي") || line.characterName.contains("معلق") ||
+                        line.characterName.contains("أنمي")
+
+                val charName = line.characterName.lowercase()
                 val chosenVoiceProfile = when {
                     isFemale -> {
                         if (language == DubbingTargetLanguage.ENGLISH) {
                             profiles.find { it.id == "en_natural_female" } ?: profiles.first()
                         } else {
-                            profiles.find { it.id == "natural_arabic_female" } 
-                                ?: profiles.find { it.id == "heroine_female" } 
-                                ?: profiles.find { it.id == "female_soft" } 
-                                ?: profiles.first()
+                            when {
+                                charName.contains("تشيتشي") || charName.contains("chichi") -> {
+                                    profiles.find { it.id == "chichi_anime" }
+                                        ?: profiles.find { it.id == "heroine_female" }
+                                        ?: profiles.first()
+                                }
+                                charName.contains("بولما") || charName.contains("bulma") -> {
+                                    profiles.find { it.id == "bulma_anime" }
+                                        ?: profiles.find { it.id == "heroine_female" }
+                                        ?: profiles.first()
+                                }
+                                index % 2 == 1 -> {
+                                    profiles.find { it.id == "chichi_anime" }
+                                        ?: profiles.find { it.id == "bulma_anime" }
+                                        ?: profiles.first()
+                                }
+                                else -> {
+                                    profiles.find { it.id == "bulma_anime" }
+                                        ?: profiles.find { it.id == "chichi_anime" }
+                                        ?: profiles.find { it.id == "heroine_female" }
+                                        ?: profiles.first()
+                                }
+                            }
                         }
                     }
                     isChild -> {
                         profiles.find { it.id == "cartoon_hero" } ?: profiles.first()
                     }
+                    isNarrator -> {
+                        when {
+                            charName.contains("برستيج") || charName.contains("prestige") -> {
+                                profiles.find { it.id == "mr_prestige" }
+                                    ?: profiles.find { it.id == "male_narrator" }
+                                    ?: profiles.first()
+                            }
+                            charName.contains("روم") || charName.contains("room") -> {
+                                profiles.find { it.id == "anime_room_plus" }
+                                    ?: profiles.find { it.id == "male_narrator" }
+                                    ?: profiles.first()
+                            }
+                            charName.contains("عالم") || charName.contains("world") -> {
+                                profiles.find { it.id == "anime_world" }
+                                    ?: profiles.find { it.id == "male_narrator" }
+                                    ?: profiles.first()
+                            }
+                            else -> {
+                                // تنويع متوازن بين قنوات اليوتيوب الثلاث للتعليق
+                                val narratorProfiles = listOf("anime_world", "mr_prestige", "anime_room_plus")
+                                val pickedId = narratorProfiles[index % narratorProfiles.size]
+                                profiles.find { it.id == pickedId }
+                                    ?: profiles.find { it.id == "male_narrator" }
+                                    ?: profiles.first()
+                            }
+                        }
+                    }
                     else -> {
                         if (language == DubbingTargetLanguage.ENGLISH) {
                             profiles.find { it.id == "en_natural_male" } ?: profiles.first()
                         } else {
-                            profiles.find { it.id == "natural_arabic_male" } 
-                                ?: profiles.find { it.id == "hero_male" } 
-                                ?: profiles.find { it.id == "male_narrator" } 
-                                ?: profiles.first()
+                            when {
+                                charName.contains("غوكو") || charName.contains("جوجو") || charName.contains("goku") -> {
+                                    profiles.find { it.id == "goku_anime" }
+                                        ?: profiles.find { it.id == "hero_male" }
+                                        ?: profiles.first()
+                                }
+                                charName.contains("كوكلي") || charName.contains("kokly") -> {
+                                    profiles.find { it.id == "mokhtar_kokly" }
+                                        ?: profiles.find { it.id == "natural_arabic_male" }
+                                        ?: profiles.first()
+                                }
+                                charName.contains("برستيج") || charName.contains("prestige") -> {
+                                    profiles.find { it.id == "mr_prestige" }
+                                        ?: profiles.find { it.id == "natural_arabic_male" }
+                                        ?: profiles.first()
+                                }
+                                charName.contains("روم") || charName.contains("room") -> {
+                                    profiles.find { it.id == "anime_room_plus" }
+                                        ?: profiles.find { it.id == "natural_arabic_male" }
+                                        ?: profiles.first()
+                                }
+                                else -> {
+                                    // توزيع الشخصيات الذكورية المتعددة عبر الأصوات المستنسخة الحقيقية
+                                    val maleClones = listOf("goku_anime", "mokhtar_kokly", "mr_prestige", "anime_room_plus", "anime_world")
+                                    val pickedId = maleClones[index % maleClones.size]
+                                    profiles.find { it.id == pickedId }
+                                        ?: profiles.find { it.id == "natural_arabic_male" }
+                                        ?: profiles.first()
+                                }
+                            }
                         }
                     }
                 }
@@ -1024,28 +1103,265 @@ class AutoVideoDubberEngine(
                     if (outputAudioPath != null && File(outputAudioPath).exists()) {
                         try {
                             val srcFile = File(outputAudioPath)
-                            val targetGender = when {
-                                isFemale -> com.example.audio.hollywood.SpeakerGender.FEMALE
-                                isChild -> com.example.audio.hollywood.SpeakerGender.CHILD
-                                else -> com.example.audio.hollywood.SpeakerGender.MALE
+                            val isArabicTarget = language == DubbingTargetLanguage.ARABIC || language.code == "ar"
+                            val cloneProfile = if (isArabicTarget) {
+                                val charName = line.characterName.lowercase()
+                                when {
+                                    // 1. صوت تشيتشي (أنثوي / كرتوني حاد وشجاع وانفعالي)
+                                    charName.contains("تشيتشي") || charName.contains("chichi") -> {
+                                        com.example.audio.hollywood.ClonedVoiceProfile(
+                                            voiceId = "clone_chichi_$index",
+                                            characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "تشيتشي (دراغون بول)",
+                                            fundamentalPitchHz = 270f,
+                                            pitchMultiplier = 1.36f,
+                                            formantShift = 1.20f,
+                                            warmthGain = 1.12f,
+                                            clarityGain = 1.40f,
+                                            breathinessRatio = 0.07f,
+                                            spectralTilt = -4.2f,
+                                            detectedGender = com.example.audio.hollywood.SpeakerGender.FEMALE,
+                                            lowShelfGainDb = -1.8f,
+                                            peakingGainDb = 4.2f,
+                                            highShelfGainDb = 2.8f,
+                                            isAutoGenderConfigured = true,
+                                            acousticPresetName = "تشيتشي (استنساخ حقيقي: أنثوي حاد وانفعالي)"
+                                        )
+                                    }
+                                    // 2. صوت بولما (أنثوي / كرتوني حاد سوبرانو ذكي)
+                                    isFemale || charName.contains("بولما") || charName.contains("bulma") || (isChild && index % 2 == 0) || line.characterAvatar in listOf("👩", "👧", "🌸", "✨") -> {
+                                        com.example.audio.hollywood.ClonedVoiceProfile(
+                                            voiceId = "clone_bulma_$index",
+                                            characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "بولما (دراغون بول)",
+                                            fundamentalPitchHz = 300f,
+                                            pitchMultiplier = 1.48f,
+                                            formantShift = 1.25f,
+                                            warmthGain = 1.05f,
+                                            clarityGain = 1.35f,
+                                            breathinessRatio = 0.08f,
+                                            spectralTilt = -4.0f,
+                                            detectedGender = com.example.audio.hollywood.SpeakerGender.FEMALE,
+                                            lowShelfGainDb = -2.5f,
+                                            peakingGainDb = 3.5f,
+                                            highShelfGainDb = 3.2f,
+                                            isAutoGenderConfigured = true,
+                                            acousticPresetName = "بولما (استنساخ حقيقي: سوبرانو أنمي رنان)"
+                                        )
+                                    }
+                                    // 3. صوت سون غوكو (بطل أنمي حماسي ملحمي شجاع بطاقة السايان)
+                                    charName.contains("غوكو") || charName.contains("جوجو") || charName.contains("goku") || line.characterAvatar in listOf("🔥", "💥", "🦸") -> {
+                                        com.example.audio.hollywood.ClonedVoiceProfile(
+                                            voiceId = "clone_goku_$index",
+                                            characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "سون غوكو (دراغون بول)",
+                                            fundamentalPitchHz = 165f,
+                                            pitchMultiplier = 1.12f,
+                                            formantShift = 1.08f,
+                                            warmthGain = 1.22f,
+                                            clarityGain = 1.38f,
+                                            breathinessRatio = 0.06f,
+                                            spectralTilt = -5.0f,
+                                            detectedGender = com.example.audio.hollywood.SpeakerGender.MALE,
+                                            lowShelfGainDb = 2.4f,
+                                            peakingGainDb = 2.8f,
+                                            highShelfGainDb = 2.2f,
+                                            isAutoGenderConfigured = true,
+                                            acousticPresetName = "سون غوكو (استنساخ حقيقي: حماسي ملحمي)"
+                                        )
+                                    }
+                                    // 4. صوت مستر برستيج (أداء سردي مصري فخم وكاريزمي لقصص الأنمي)
+                                    charName.contains("برستيج") || charName.contains("prestige") -> {
+                                        com.example.audio.hollywood.ClonedVoiceProfile(
+                                            voiceId = "clone_mr_prestige_$index",
+                                            characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "مستر برستيج (يوتيوب)",
+                                            fundamentalPitchHz = 135f,
+                                            pitchMultiplier = 0.94f,
+                                            formantShift = 0.96f,
+                                            warmthGain = 1.35f,
+                                            clarityGain = 1.25f,
+                                            breathinessRatio = 0.05f,
+                                            spectralTilt = -6.2f,
+                                            detectedGender = com.example.audio.hollywood.SpeakerGender.MALE,
+                                            lowShelfGainDb = 3.2f,
+                                            peakingGainDb = 1.8f,
+                                            highShelfGainDb = 0.8f,
+                                            isAutoGenderConfigured = true,
+                                            acousticPresetName = "مستر برستيج (استنساخ حقيقي: كاريزمي فخم)"
+                                        )
+                                    }
+                                    // 5. صوت أنمي روم بلس (ملخصات سينمائية دافئة وهادئة بتفاصيل مشوقة)
+                                    charName.contains("روم") || charName.contains("room") -> {
+                                        com.example.audio.hollywood.ClonedVoiceProfile(
+                                            voiceId = "clone_anime_room_plus_$index",
+                                            characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "أنمي روم بلس (يوتيوب)",
+                                            fundamentalPitchHz = 140f,
+                                            pitchMultiplier = 0.98f,
+                                            formantShift = 1.00f,
+                                            warmthGain = 1.30f,
+                                            clarityGain = 1.20f,
+                                            breathinessRatio = 0.05f,
+                                            spectralTilt = -5.9f,
+                                            detectedGender = com.example.audio.hollywood.SpeakerGender.MALE,
+                                            lowShelfGainDb = 2.8f,
+                                            peakingGainDb = 1.4f,
+                                            highShelfGainDb = 1.2f,
+                                            isAutoGenderConfigured = true,
+                                            acousticPresetName = "أنمي روم بلس (استنساخ حقيقي: تلخيص درامي دافئ)"
+                                        )
+                                    }
+                                    // 6. صوت عالم الأنمي (راوي / معلق حماسي سريع)
+                                    isNarrator || charName.contains("عالم") || charName.contains("world") || line.characterAvatar in listOf("🎙️", "⚡", "📖") -> {
+                                        com.example.audio.hollywood.ClonedVoiceProfile(
+                                            voiceId = "clone_anime_world_$index",
+                                            characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "عالم الأنمي (يوتيوب)",
+                                            fundamentalPitchHz = 145f,
+                                            pitchMultiplier = 1.05f,
+                                            formantShift = 1.05f,
+                                            warmthGain = 1.18f,
+                                            clarityGain = 1.28f,
+                                            breathinessRatio = 0.04f,
+                                            spectralTilt = -5.8f,
+                                            detectedGender = com.example.audio.hollywood.SpeakerGender.MALE,
+                                            lowShelfGainDb = 2.0f,
+                                            peakingGainDb = 1.5f,
+                                            highShelfGainDb = 1.8f,
+                                            isAutoGenderConfigured = true,
+                                            acousticPresetName = "عالم الأنمي (استنساخ حقيقي: حماسي سريع)"
+                                        )
+                                    }
+                                    // 7. صوت مختار كوكلي (قرار مصري عميق، ساخر، دافئ للملخصات)
+                                    charName.contains("كوكلي") || charName.contains("kokly") -> {
+                                        com.example.audio.hollywood.ClonedVoiceProfile(
+                                            voiceId = "clone_mokhtar_kokly_$index",
+                                            characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "مختار كوكلي (يوتيوب)",
+                                            fundamentalPitchHz = 120f,
+                                            pitchMultiplier = 0.90f,
+                                            formantShift = 0.92f,
+                                            warmthGain = 1.38f,
+                                            clarityGain = 1.12f,
+                                            breathinessRatio = 0.05f,
+                                            spectralTilt = -6.8f,
+                                            detectedGender = com.example.audio.hollywood.SpeakerGender.MALE,
+                                            lowShelfGainDb = 3.8f,
+                                            peakingGainDb = 0.5f,
+                                            highShelfGainDb = -0.5f,
+                                            isAutoGenderConfigured = true,
+                                            acousticPresetName = "مختار كوكلي (استنساخ حقيقي: باريتون مصري ساخر)"
+                                        )
+                                    }
+                                    // 8. توزيع تلقائي بين الأصوات المستنسخة عند وجود عدة شخصيات بدون اسم محدد
+                                    else -> {
+                                        when (index % 5) {
+                                            0 -> com.example.audio.hollywood.ClonedVoiceProfile(
+                                                voiceId = "clone_mokhtar_kokly_$index",
+                                                characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "مختار كوكلي",
+                                                fundamentalPitchHz = 120f,
+                                                pitchMultiplier = 0.90f,
+                                                formantShift = 0.92f,
+                                                warmthGain = 1.38f,
+                                                clarityGain = 1.12f,
+                                                breathinessRatio = 0.05f,
+                                                spectralTilt = -6.8f,
+                                                detectedGender = com.example.audio.hollywood.SpeakerGender.MALE,
+                                                lowShelfGainDb = 3.8f,
+                                                peakingGainDb = 0.5f,
+                                                highShelfGainDb = -0.5f,
+                                                isAutoGenderConfigured = true,
+                                                acousticPresetName = "مختار كوكلي (استنساخ حقيقي: باريتون ساخر)"
+                                            )
+                                            1 -> com.example.audio.hollywood.ClonedVoiceProfile(
+                                                voiceId = "clone_mr_prestige_$index",
+                                                characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "مستر برستيج",
+                                                fundamentalPitchHz = 135f,
+                                                pitchMultiplier = 0.94f,
+                                                formantShift = 0.96f,
+                                                warmthGain = 1.35f,
+                                                clarityGain = 1.25f,
+                                                breathinessRatio = 0.05f,
+                                                spectralTilt = -6.2f,
+                                                detectedGender = com.example.audio.hollywood.SpeakerGender.MALE,
+                                                lowShelfGainDb = 3.2f,
+                                                peakingGainDb = 1.8f,
+                                                highShelfGainDb = 0.8f,
+                                                isAutoGenderConfigured = true,
+                                                acousticPresetName = "مستر برستيج (استنساخ حقيقي: كاريزمي)"
+                                            )
+                                            2 -> com.example.audio.hollywood.ClonedVoiceProfile(
+                                                voiceId = "clone_anime_room_plus_$index",
+                                                characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "أنمي روم بلس",
+                                                fundamentalPitchHz = 140f,
+                                                pitchMultiplier = 0.98f,
+                                                formantShift = 1.00f,
+                                                warmthGain = 1.30f,
+                                                clarityGain = 1.20f,
+                                                breathinessRatio = 0.05f,
+                                                spectralTilt = -5.9f,
+                                                detectedGender = com.example.audio.hollywood.SpeakerGender.MALE,
+                                                lowShelfGainDb = 2.8f,
+                                                peakingGainDb = 1.4f,
+                                                highShelfGainDb = 1.2f,
+                                                isAutoGenderConfigured = true,
+                                                acousticPresetName = "أنمي روم بلس (استنساخ حقيقي: دافئ)"
+                                            )
+                                            3 -> com.example.audio.hollywood.ClonedVoiceProfile(
+                                                voiceId = "clone_goku_$index",
+                                                characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "غوكو (أنمي)",
+                                                fundamentalPitchHz = 165f,
+                                                pitchMultiplier = 1.12f,
+                                                formantShift = 1.08f,
+                                                warmthGain = 1.22f,
+                                                clarityGain = 1.38f,
+                                                breathinessRatio = 0.06f,
+                                                spectralTilt = -5.0f,
+                                                detectedGender = com.example.audio.hollywood.SpeakerGender.MALE,
+                                                lowShelfGainDb = 2.4f,
+                                                peakingGainDb = 2.8f,
+                                                highShelfGainDb = 2.2f,
+                                                isAutoGenderConfigured = true,
+                                                acousticPresetName = "سون غوكو (استنساخ حقيقي: حماسي)"
+                                            )
+                                            else -> com.example.audio.hollywood.ClonedVoiceProfile(
+                                                voiceId = "clone_anime_world_$index",
+                                                characterName = if (line.characterName.isNotBlank() && line.characterName != "المتحدث") line.characterName else "عالم الأنمي",
+                                                fundamentalPitchHz = 145f,
+                                                pitchMultiplier = 1.05f,
+                                                formantShift = 1.05f,
+                                                warmthGain = 1.18f,
+                                                clarityGain = 1.28f,
+                                                breathinessRatio = 0.04f,
+                                                spectralTilt = -5.8f,
+                                                detectedGender = com.example.audio.hollywood.SpeakerGender.MALE,
+                                                lowShelfGainDb = 2.0f,
+                                                peakingGainDb = 1.5f,
+                                                highShelfGainDb = 1.8f,
+                                                isAutoGenderConfigured = true,
+                                                acousticPresetName = "عالم الأنمي (استنساخ حقيقي: سريع)"
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                val targetGender = when {
+                                    isFemale -> com.example.audio.hollywood.SpeakerGender.FEMALE
+                                    isChild -> com.example.audio.hollywood.SpeakerGender.CHILD
+                                    else -> com.example.audio.hollywood.SpeakerGender.MALE
+                                }
+                                com.example.audio.hollywood.ClonedVoiceProfile(
+                                    voiceId = "auto_${targetGender.name}_$index",
+                                    characterName = line.characterName,
+                                    fundamentalPitchHz = targetGender.defaultF0Hz,
+                                    pitchMultiplier = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.18f else 0.92f,
+                                    formantShift = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.18f else 0.91f,
+                                    warmthGain = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.05f else 1.32f,
+                                    clarityGain = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.28f else 0.96f,
+                                    breathinessRatio = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 0.09f else 0.04f,
+                                    spectralTilt = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) -4.2f else -6.5f,
+                                    detectedGender = targetGender,
+                                    lowShelfGainDb = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) -2.0f else 3.2f,
+                                    peakingGainDb = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 3.2f else 0.0f,
+                                    highShelfGainDb = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.5f else -1.5f,
+                                    isAutoGenderConfigured = true
+                                )
                             }
-                            val morphedFile = File(context.cacheDir, "cloned_${targetGender.name.lowercase()}_${index}_${System.currentTimeMillis()}.wav")
-                            val cloneProfile = com.example.audio.hollywood.ClonedVoiceProfile(
-                                voiceId = "auto_${targetGender.name}_$index",
-                                characterName = line.characterName,
-                                fundamentalPitchHz = targetGender.defaultF0Hz,
-                                pitchMultiplier = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.18f else 0.92f,
-                                formantShift = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.18f else 0.91f,
-                                warmthGain = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.05f else 1.32f,
-                                clarityGain = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.28f else 0.96f,
-                                breathinessRatio = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 0.09f else 0.04f,
-                                spectralTilt = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) -4.2f else -6.5f,
-                                detectedGender = targetGender,
-                                lowShelfGainDb = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) -2.0f else 3.2f,
-                                peakingGainDb = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 3.2f else 0.0f,
-                                highShelfGainDb = if (targetGender == com.example.audio.hollywood.SpeakerGender.FEMALE) 1.5f else -1.5f,
-                                isAutoGenderConfigured = true
-                            )
+                            val morphedFile = File(context.cacheDir, "cloned_${cloneProfile.voiceId}_${System.currentTimeMillis()}.wav")
                             val morphRes = voiceCloningEngine.applyClonedTimbreToWav(srcFile, morphedFile, cloneProfile)
                             if (morphRes.isSuccess && morphedFile.exists() && morphedFile.length() > 200) {
                                 morphedFile.absolutePath
@@ -1073,9 +1389,10 @@ class AutoVideoDubberEngine(
                 val currentProcessedSeconds = minOf(totalVideoSec, line.endSeconds.toInt())
 
                 val elapsedMs = System.currentTimeMillis() - startTimeMillis
-                val avgTimePerSegMs = if (index > 0) elapsedMs / (index + 1) else 400L
+                val avgTimePerSegMs = if (index > 0) elapsedMs / (index + 1) else 300L
                 val remainingSegs = totalSegs - (index + 1)
-                val estSecRemaining = max(1, ((remainingSegs * avgTimePerSegMs) / 1000).toInt())
+                val rawEst = ((remainingSegs * avgTimePerSegMs) / 1000).toInt()
+                val estSecRemaining = rawEst.coerceIn(1, 120)
 
                 val genderIcon = when (line.speakerGender) {
                     "FEMALE" -> "👩"

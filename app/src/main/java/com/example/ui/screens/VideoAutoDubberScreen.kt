@@ -1734,19 +1734,36 @@ fun VideoAutoDubberScreen(
                                 }
                             }
 
-                            // Big Percentage Pill
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (autoDubState.currentStep == AutoDubbingStep.COMPLETED) Color(0xFF10B981) else Color(0xFF8B5CF6),
-                                shadowElevation = 2.dp
-                            ) {
-                                Text(
-                                    text = "${(autoDubState.progressFraction * 100).toInt()}%",
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (autoDubState.currentStep == AutoDubbingStep.COMPLETED) Color(0xFF10B981) else Color(0xFF8B5CF6),
+                                    shadowElevation = 2.dp
+                                ) {
+                                    Text(
+                                        text = "${(autoDubState.progressFraction * 100).toInt()}%",
+                                        fontWeight = FontWeight.Black,
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                IconButton(
+                                    onClick = {
+                                        viewModel.autoVideoDubber.resetState()
+                                        viewModel.longFormDubbingWorker.cancelDubbing()
+                                        Toast.makeText(context, "تم إغلاق وإلغاء شريط التقدم ⏹️", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "إغلاق وإلغاء المعالجة",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -1840,8 +1857,17 @@ fun VideoAutoDubberScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(Modifier.height(2.dp))
+                                    val formattedEst = when {
+                                        autoDubState.currentStep == AutoDubbingStep.COMPLETED -> "مكتمل ✓"
+                                        autoDubState.estimatedSecondsRemaining > 60 -> {
+                                            val mins = autoDubState.estimatedSecondsRemaining / 60
+                                            val secs = autoDubState.estimatedSecondsRemaining % 60
+                                            "$mins د و $secs ث"
+                                        }
+                                        else -> "~${autoDubState.estimatedSecondsRemaining.coerceIn(1, 60)} ثانية"
+                                    }
                                     Text(
-                                        text = if (autoDubState.currentStep == AutoDubbingStep.COMPLETED) "مكتمل ✓" else "~${autoDubState.estimatedSecondsRemaining} ثانية",
+                                        text = formattedEst,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = if (autoDubState.currentStep == AutoDubbingStep.COMPLETED) Color(0xFF10B981) else Color(0xFFD97706)
@@ -2055,6 +2081,35 @@ fun VideoAutoDubberScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        // Action Buttons: Cancel during processing or Close when finished
+                        Spacer(Modifier.height(12.dp))
+                        if (autoDubState.isProcessing) {
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.autoVideoDubber.resetState()
+                                    viewModel.longFormDubbingWorker.cancelDubbing()
+                                    Toast.makeText(context, "تم إلغاء عملية الدبلجة وإيقاف الانتظار بنجاح ⏹️", Toast.LENGTH_SHORT).show()
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
+                                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.6f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("إلغاء المعالجة وإيقاف الانتظار ⏹️", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else if (autoDubState.currentStep == AutoDubbingStep.COMPLETED) {
+                            Button(
+                                onClick = { viewModel.autoVideoDubber.resetState() },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("إغلاق شريط التقدم والبدء في المشاهدة ✓", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

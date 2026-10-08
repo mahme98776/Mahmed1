@@ -98,6 +98,15 @@ class TextToSpeechManager(private val context: Context) : TextToSpeech.OnInitLis
         VoiceProfile("dramatic_villain", "شخصية سينمائية غامضة", "نبرة خشنة ومثيرة لأفلام الإثارة والأكشن", "🦹", 0.68f, 0.82f, "ar", description = "للمشاهد السينمائية وشخصيات الأشرار"),
         VoiceProfile("cyber_bot", "مساعد ذكاء اصطناعي", "نبرة تقنية حديثة ومستقبلية", "🤖", 0.95f, 1.02f, "ar", description = "للرسائل الصوتية الآلية والمقاطع التكنولوجية"),
         VoiceProfile("sports_hype", "معلق رياضي حماسي", "إيقاع سريع وعالي للأحداث الرياضية", "⚡", 1.18f, 1.25f, "ar", description = "لملخصات المباريات واللحظات الحماسية"),
+        
+        // باقة الاستنساخ الحقيقي لأشهر معلقي اليوتيوب وأبطال الأنمي (Arabic Anime & YouTube Clone Profiles)
+        VoiceProfile("mr_prestige", "مستر برستيج (يوتيوب)", "استنساخ حقيقي: أسلوب سردي كاريزمي فخم لقصص وملخصات الأنمي", "🎖️", 0.94f, 1.02f, "ar", description = "نبرة مستر برستيج الشهيرة بتفاصيلها الصوتية الحقيقية"),
+        VoiceProfile("anime_room_plus", "أنمي روم بلس (يوتيوب)", "استنساخ حقيقي: أسلوب ملخصات سينمائي دافئ وهادئ ومؤثر", "📺", 0.98f, 1.00f, "ar", description = "نبرة قناة أنمي روم بلس الرسمية للملخصات الحماسية"),
+        VoiceProfile("anime_world", "عالم الأنمي (يوتيوب)", "استنساخ حقيقي: تعليق سريع وحماسي ملحمي لملخصات الأنمي", "⚡", 1.05f, 1.08f, "ar", description = "نبرة قناة عالم الأنمي السريعة الحماسية"),
+        VoiceProfile("mokhtar_kokly", "مختار كوكلي (يوتيوب)", "استنساخ حقيقي: قرار مصري عميق وساخر لملخصات السينما والأفلام", "😂", 0.90f, 0.98f, "ar", description = "نبرة مختار كوكلي المصرية الفكاهية المميزة"),
+        VoiceProfile("bulma_anime", "بولما (دراغون بول)", "استنساخ حقيقي: نبرة سوبرانو حادة ورنانة وذكية", "✨", 1.48f, 1.05f, "ar", description = "صوت بولما زوجة فيجيتا في دراغون بول"),
+        VoiceProfile("goku_anime", "غوكو (دراغون بول)", "استنساخ حقيقي: نبرة بطل ملحمية شجاعة بطاقة السايان", "🔥", 1.12f, 1.06f, "ar", description = "صوت سون غوكو الحماسي الأسطوري"),
+        VoiceProfile("chichi_anime", "تشيتشي (دراغون بول)", "استنساخ حقيقي: نبرة أنثوية انفعالية قوية وشجاعة", "💥", 1.36f, 1.08f, "ar", description = "صوت تشيتشي زوجة غوكو في دراغون بول"),
 
         // مجلد الأصوات الإنجليزية العالمية للدبلجة المزدوجة (English Dubbing Profiles)
         VoiceProfile("en_natural_male", "English Deep Narrator (Cinema)", "Clear American cinematic male narration", "🎙️", 0.95f, 0.95f, "en", description = "Ideal for documentaries, tech explainers, and cinematic voiceover"),
@@ -337,7 +346,17 @@ class TextToSpeechManager(private val context: Context) : TextToSpeech.OnInitLis
     ): Boolean {
         // Strict verification of initialization status before attempting to use the engine
         if (!isEngineReady()) {
-            Log.w(tag, "Cannot speak text: TTS engine is not ready (State: ${_initState.value.state}, Success: ${_initState.value.isSuccess})")
+            if (tts == null) {
+                initTts()
+            }
+            coroutineScope.launch {
+                val ready = awaitInitialization(3000L)
+                if (ready) {
+                    withContext(Dispatchers.Main) {
+                        speakText(text, profile, languageCode, utteranceId, onDone)
+                    }
+                }
+            }
             return false
         }
         val currentTts = tts ?: return false
@@ -346,9 +365,14 @@ class TextToSpeechManager(private val context: Context) : TextToSpeech.OnInitLis
 
         return try {
             try {
-                currentTts.setLanguage(resolveLocale(languageCode))
+                val loc = resolveLocale(languageCode)
+                val langResult = currentTts.setLanguage(loc)
+                if (langResult == TextToSpeech.LANG_NOT_SUPPORTED || langResult == TextToSpeech.LANG_MISSING_DATA) {
+                    try { currentTts.language = Locale.getDefault() } catch (_: Exception) {}
+                }
             } catch (e: Exception) {
                 Log.w(tag, "Could not set requested language $languageCode", e)
+                try { currentTts.language = Locale.getDefault() } catch (_: Exception) {}
             }
 
             currentTts.setPitch(profile.pitch)

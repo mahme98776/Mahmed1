@@ -83,6 +83,62 @@ enum class VoiceEffect(
         iconName = "radio",
         pitchMultiplier = 1.15f,
         speedMultiplier = 1.05f
+    ),
+    ANIME_WORLD(
+        id = "ANIME_WORLD",
+        titleArabic = "صوت عالم الأنمي",
+        subtitleArabic = "نبرة معلق حماسية سريعة للملخصات والأكشن",
+        iconName = "bolt",
+        pitchMultiplier = 1.05f,
+        speedMultiplier = 1.08f
+    ),
+    MOKHTAR_KOKLY(
+        id = "MOKHTAR_KOKLY",
+        titleArabic = "صوت مختار كوكلي",
+        subtitleArabic = "قرار مصري عميق وساخر لملخصات الأفلام",
+        iconName = "sentiment_very_satisfied",
+        pitchMultiplier = 0.90f,
+        speedMultiplier = 0.98f
+    ),
+    BULMA_ANIME(
+        id = "BULMA_ANIME",
+        titleArabic = "صوت بولما (دراغون بول)",
+        subtitleArabic = "سوبرانو أنمي حاد ورنان للشخصيات الكرتونية",
+        iconName = "auto_awesome",
+        pitchMultiplier = 1.48f,
+        speedMultiplier = 1.05f
+    ),
+    MR_PRESTIGE(
+        id = "MR_PRESTIGE",
+        titleArabic = "صوت مستر برستيج (يوتيوب)",
+        subtitleArabic = "استنساخ حقيقي: أداء سردي مصري فخم وكاريزمي لقصص الأنمي",
+        iconName = "military_tech",
+        pitchMultiplier = 0.94f,
+        speedMultiplier = 1.02f
+    ),
+    ANIME_ROOM_PLUS(
+        id = "ANIME_ROOM_PLUS",
+        titleArabic = "صوت أنمي روم بلس (يوتيوب)",
+        subtitleArabic = "استنساخ حقيقي: تلخيص درامي سينمائي دافئ بتفاصيل عميقة",
+        iconName = "smart_display",
+        pitchMultiplier = 0.98f,
+        speedMultiplier = 1.00f
+    ),
+    GOKU_ANIME(
+        id = "GOKU_ANIME",
+        titleArabic = "صوت غوكو (دراغون بول)",
+        subtitleArabic = "استنساخ حقيقي: حماسي ملحمي شجاع مع طاقة سوبر سايان",
+        iconName = "local_fire_department",
+        pitchMultiplier = 1.12f,
+        speedMultiplier = 1.06f
+    ),
+    CHICHI_ANIME(
+        id = "CHICHI_ANIME",
+        titleArabic = "صوت تشيتشي (دراغون بول)",
+        subtitleArabic = "استنساخ حقيقي: نبرة أنثوية شرسة وقوية وسريعة الانفعال",
+        iconName = "flash_on",
+        pitchMultiplier = 1.36f,
+        speedMultiplier = 1.08f
     )
 }
 

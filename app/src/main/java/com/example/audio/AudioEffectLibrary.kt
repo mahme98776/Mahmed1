@@ -337,6 +337,13 @@ object AudioEffectsLibrary {
             VoiceEffect.MALE_VOICE -> findById("MALE_VOICE")
             VoiceEffect.AUTO_GENDER -> findById("NORMAL")
             VoiceEffect.RADIO -> findById("VINTAGE_RADIO")
+            VoiceEffect.ANIME_WORLD -> findById("MALE_VOICE")
+            VoiceEffect.MOKHTAR_KOKLY -> findById("CINEMATIC_DEEP")
+            VoiceEffect.BULMA_ANIME -> findById("FEMALE_VOICE")
+            VoiceEffect.MR_PRESTIGE -> findById("CINEMATIC_DEEP")
+            VoiceEffect.ANIME_ROOM_PLUS -> findById("MALE_VOICE")
+            VoiceEffect.GOKU_ANIME -> findById("MALE_VOICE")
+            VoiceEffect.CHICHI_ANIME -> findById("FEMALE_VOICE")
         }
     }
 }

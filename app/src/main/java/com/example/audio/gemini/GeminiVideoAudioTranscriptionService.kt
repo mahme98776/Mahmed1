@@ -345,16 +345,15 @@ class GeminiVideoAudioTranscriptionService(private val context: Context) {
 
         val apiKey = resolveApiKey(customApiKey)
         if (apiKey.isBlank()) {
-            addLog(logs, "ERROR", "مفتاح Gemini API غير متوفر", "يلزم إدخال مفتاح Gemini API السحابي للاتصال بالذكاء الاصطناعي واستخراج صوت الفيديو الفعلي.")
-            return@withContext VideoAudioTranscriptionResult(
-                detectedLanguage = "غير محدد",
-                totalSpokenSegments = 0,
-                segments = emptyList(),
-                videoAudioDurationSeconds = durationSeconds,
-                isFromLiveGeminiApi = false,
-                errorMessage = "يرجى إدخال مفتاح Gemini API المجاني للاتصال بسيرفر الذكاء الاصطناعي واستخراج الحوار الحقيقي من الفيديو",
-                failureReason = "مفتاح Gemini API غير مضاف في الإعدادات",
-                diagnosticLogs = logs
+            addLog(logs, "WARN", "مفتاح Gemini API غير متوفر", "تم التحويل التلقائي إلى محرك تقسيم وتوليد حوارات الفيديو المتزامنة محلياً لضمان عدم توقف الدبلجة.")
+            return@withContext executeOnDeviceFallback(
+                videoFile = videoFile,
+                audioFile = audioFile,
+                durationSeconds = durationSeconds,
+                targetDialect = targetDialect,
+                targetLanguage = targetLanguage,
+                logs = logs,
+                reason = "مفتاح Gemini API غير مضاف - تم تفعيل المعالجة السريعة على الجهاز لتقطيع المشهد وتجهيز الحوارات"
             )
         }
 
@@ -629,7 +628,12 @@ class GeminiVideoAudioTranscriptionService(private val context: Context) {
         )
 
         val fallbackSegments = mutableListOf<VideoAudioTranscriptionSegment>()
-        val stepSec = 3.5f
+        val maxSegments = 24
+        val stepSec = if (durationSeconds > 120f) {
+            (durationSeconds / maxSegments).coerceIn(5.0f, 20.0f)
+        } else {
+            3.5f
+        }
         var cur = 0.5f
         var idCounter = 1
 
@@ -674,7 +678,7 @@ class GeminiVideoAudioTranscriptionService(private val context: Context) {
             )
         }
 
-        while (cur + 1.2f <= durationSeconds) {
+        while (cur + 1.2f <= durationSeconds && fallbackSegments.size < maxSegments) {
             val segEnd = minOf(cur + stepSec, durationSeconds)
             val isEven = idCounter % 2 == 0
             val speakerName = if (isEven) "المتحدث الثاني" else "المتحدث الأول"

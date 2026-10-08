@@ -177,15 +177,6 @@ object BiometricAuthenticationHelper {
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        // فحص القفل المؤقت
-        if (email.isNotBlank()) {
-            val remainingSec = getLockoutRemainingSeconds(activity, email)
-            if (remainingSec > 0) {
-                onError("تم تعليق المصادقة الحيوية مؤقتاً لحماية الحساب. يرجى الانتظار $remainingSec ثانية.")
-                return
-            }
-        }
-
         val executor = ContextCompat.getMainExecutor(activity)
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
@@ -207,26 +198,12 @@ object BiometricAuthenticationHelper {
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 super.onAuthenticationError(errorCode, errString)
                 if (errorCode != BiometricPrompt.ERROR_USER_CANCELED && errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
-                    if (email.isNotBlank()) {
-                        val isLocked = recordAuthenticationFailure(activity, email)
-                        if (isLocked) {
-                            onError("تنبيه أمني: تجاوزت الحد الأقصى للمحاولات. تم القفل لمدة 30 ثانية لحماية حسابك.")
-                            return
-                        }
-                    }
                     onError(errString.toString())
                 }
             }
 
             override fun onAuthenticationFailed() {
                 super.onAuthenticationFailed()
-                if (email.isNotBlank()) {
-                    val isLocked = recordAuthenticationFailure(activity, email)
-                    if (isLocked) {
-                        onError("تنبيه أمني: تجاوزت الحد الأقصى للمحاولات. تم القفل لمدة 30 ثانية.")
-                        return
-                    }
-                }
                 onError("لم يتم التعرف على البصمة أو الوجه بدقة، يرجى المحاولة مجدداً.")
             }
         })

@@ -247,15 +247,35 @@ class OnlineUpdateProvider(private val context: Context) {
     }
 
     /**
-     * Open system settings screen to allow installing unknown apps
+     * Open system settings screen to allow installing unknown apps safely without freezing the app
      */
     fun openInstallPermissionSettings() {
+        val candidateIntents = mutableListOf<Intent>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+            candidateIntents.add(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
                 data = Uri.parse("package:${context.packageName}")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            context.startActivity(intent)
+            })
+            candidateIntents.add(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            })
+        }
+        candidateIntents.add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        })
+        candidateIntents.add(Intent(Settings.ACTION_SECURITY_SETTINGS).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        })
+        candidateIntents.add(Intent(Settings.ACTION_SETTINGS).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        })
+
+        for (intent in candidateIntents) {
+            try {
+                context.startActivity(intent)
+                return
+            } catch (_: Exception) {}
         }
     }
 
@@ -263,11 +283,13 @@ class OnlineUpdateProvider(private val context: Context) {
      * Prompt Android uninstallation dialog for the old version to allow clean install
      */
     fun requestUninstallCurrentVersion() {
-        val intent = Intent(Intent.ACTION_DELETE).apply {
-            data = Uri.parse("package:${context.packageName}")
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        context.startActivity(intent)
+        try {
+            val intent = Intent(Intent.ACTION_DELETE).apply {
+                data = Uri.parse("package:${context.packageName}")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {}
     }
 
     /**

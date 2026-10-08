@@ -290,26 +290,15 @@ fun MainScreen(
     }
 
     val userProfile by viewModel.authService.userProfile.collectAsStateWithLifecycle()
-    var hasPassedGate by remember { mutableStateOf(userProfile.isSignedIn) }
+    var hasPassedGate by remember { mutableStateOf(true) }
 
     val userSettings by viewModel.userSettings.collectAsStateWithLifecycle()
     var showFirstTimeOnboardingDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(userSettings.hasSeenOnboarding, hasPassedGate, userProfile.isSignedIn) {
-        if ((hasPassedGate || userProfile.isSignedIn) && !userSettings.hasSeenOnboarding) {
+    LaunchedEffect(userSettings.hasSeenOnboarding) {
+        if (!userSettings.hasSeenOnboarding) {
             showFirstTimeOnboardingDialog = true
         }
-    }
-
-    // Gate Screen: Require authentication with verification before entering
-    if (!hasPassedGate && !userProfile.isSignedIn) {
-        GoogleSignInGateScreen(
-            authService = viewModel.authService,
-            onSignInSuccess = {
-                hasPassedGate = true
-            }
-        )
-        return
     }
 
     // Primary 5 tabs focused on Level 3 video translation, projects, device security, updates, and settings
